@@ -30,7 +30,7 @@ Mac App Store で公開し、Guideline 4.2 を通過することを前提とす�
 - **E3** プログラムからの移動はフラグで除外し、ユーザーのドラッグだけを位置として保存する
 - **E4** トグルの状態遷移: 表示中かつ key → 閉じる。表示中で key でない → 前面に出して key にする。非表示 → 開く。ステータスアイコンをクリックした直後に再オープンしないよう、時間差で判定する
 - **E5** `previousApp` は `NSWorkspace.didActivateApplicationNotification` で「自分以外で最後にアクティブになったアプリ」に更新し続ける
-- **E6** NSTextView は AppKit 側のコントローラが所有する。オーバーレイ（履歴など）は ZStack で上に重ね、エディタを階層から外さない
+- **E6** NSScrollView と NSTextView は AppKit 側のコントローラが所有し、Auto Layout でパネルに直接配置する（SwiftUI に埋め込まない）。オーバーレイ（クイック設定）を開いている間はエディタを隠すだけで、階層から外さない
 - **E8** インライン予測（`inlinePredictionType`）、Writing Tools、数式補完、`smartInsertDeleteEnabled`、リンク検出、データ検出を無効にする（OS のバージョンに応じて `#available` で分岐）
 - **E9** `hasMarkedText()` が true の間は、整形、Copy & Clear、履歴からの復元を実行しない（メニュー項目は `validateMenuItem` で無効にする）
 - **E12** 行末スペースの削除はコードフェンスの中も含めて行う（Markdown の行末スペース 2 つによる改行は失われる。ツールチップでその旨を示す）
@@ -72,7 +72,7 @@ Mac App Store で公開し、Guideline 4.2 を通過することを前提とす�
   - `canBecomeKey = true`、`canBecomeMain = false`。表示時に `makeKeyAndOrderFront` し、NSTextView を First Responder にする
 
 ### ② 入力・IME 保護
-- エディタは NSTextView のサブクラスを NSViewRepresentable でラップする（E6: インスタンスはコントローラが所有する）
+- エディタは NSTextView のサブクラスで、AppKit の Auto Layout でパネルに直接配置する（E6）
 - `isRichText = false`、`allowsUndo = true`、`importsGraphics = false`。引用符、ダッシュ、テキスト置換、スペル自動修正の自動処理は OFF にし、E8 も適用する
 - **IME 保護（最重要）**: `keyDown`、`doCommand(by:)`、`performKeyEquivalent` の先頭で `hasMarkedText()` を判定する。true の間は Return、⌘Return、Esc を含むすべてのキーを super に渡し、パネル側の処理は一切発火させない
 - 確定状態でのキー
@@ -97,7 +97,7 @@ Mac App Store で公開し、Guideline 4.2 を通過することを前提とす�
    - 表示モード（設定ウィンドウ）: 端末に合わせる（既定）／ライト／ダーク。`NSApp.appearance` でアプリ全体に適用する
    - テーマ: ペーパー（既定）、オーシャン、インディゴ、グラファイト（常に暗色）、ガラス（従来の半透明）。グラファイト以外はライト／ダークに追従する。色は `PanelTheme` / `PanelPalette` に集約し、背景は `ThemeBackgroundView` がまとめて描く
    - 設定ウィンドウ（D5）: ホットキーの Recorder（E17）、ログイン時起動（`SMAppService.mainApp`、既定 OFF）、出現位置モード
-  - パネル内のクイック設定オーバーレイ: テーマ、出現位置モード、ピン留め、背景の不透明度（ライブで確認できるようパネル内に置く）
+   - パネル内のクイック設定オーバーレイ: テーマ、出現位置モード、ピン留め、背景の不透明度（ライブで確認できるようパネル内に置く）
 5. **オンボーディング**（D8）: 初回起動時にショートカットの説明と「パネルを試す」ボタンを出す（審査担当者が UI を見つけられないことへの対策）
 5a. **使い勝手の改善**（追加機能）
    - ⌥⌘Return / ステータスバーのボタン: 消去せず、パネルも閉じずにコピーする（履歴にも残す）。⌘Return と同じく NSTextView 内だけで扱う（D2）

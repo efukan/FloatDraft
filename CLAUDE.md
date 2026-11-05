@@ -5,14 +5,17 @@ macOS メニューバー常駐型の下書きポップアップ。IME の確定 
 ## 文書
 - **仕様**: [docs/SPEC.md](docs/SPEC.md)（§0「Phase 0 合意事項」が本文より優先）
 - **テスト方針、手動チェックリスト、動作確認の手段**: [docs/TESTING.md](docs/TESTING.md)
-- **App Store 提出資料（説明文・審査メモ・手順・署名）**: [docs/APP_STORE.md](docs/APP_STORE.md)、[docs/PRIVACY_POLICY.md](docs/PRIVACY_POLICY.md)
+- **リリース手順（Archive、アーカイブの保管、スクリーンショット、署名の注意点）**: [docs/RELEASING.md](docs/RELEASING.md)
+- **App Store Connect の入力内容（説明文・審査メモ）**: [docs/APP_STORE.md](docs/APP_STORE.md)、[docs/PRIVACY_POLICY.md](docs/PRIVACY_POLICY.md)
 
 ## 進め方（ユーザーとの合意）
-- マイルストーン（M1〜M5）ごとに実装し、`scripts/verify.sh` が全項目パスしたら結果を報告して**ユーザーの確認を待つ**。次のマイルストーンに勝手に進まない
+- 変更ごとに `scripts/verify.sh` が全項目パスしたら結果を報告して**ユーザーの確認を待つ**。次の作業に勝手に進まない
 - 仕様の解釈に迷ったら実装前に確認する。SPEC の §0 を変える判断は必ずユーザーの承認を得る
 - `TEAM_ID=<ID> scripts/archive.sh` は Apple のサーバーと通信するので、実行前にユーザーに確認する
 
-現状: M1〜M5 と追加機能は実装済み（[SPEC §4](docs/SPEC.md)）。1.0.0 を Mac App Store で公開済み。
+現状: M1〜M5 と追加機能は実装済み（[SPEC §4](docs/SPEC.md)）。1.0.0 を Mac App Store で公開済み。`project.yml` の現行は 1.0.1（ビルド 3）。
+
+提出用のアーカイブは Xcode の Archives フォルダに置く（`build/` に置かない。詳細は [RELEASING](docs/RELEASING.md)）。配布したビルドのアーカイブは消さない。
 
 ## コマンド
 ```bash
