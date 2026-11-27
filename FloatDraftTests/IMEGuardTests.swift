@@ -26,6 +26,11 @@ struct IMEGuardTests {
         #expect(DraftKeyCommand(event: KeyEvents.plainReturn) == nil)
         #expect(DraftKeyCommand(event: KeyEvents.shiftCommandReturn) == nil)
         #expect(DraftKeyCommand(event: KeyEvents.commandR) == nil)
+        let repeated = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .option],
+                                        timestamp: 0, windowNumber: 0, context: nil,
+                                        characters: "\r", charactersIgnoringModifiers: "\r",
+                                        isARepeat: true, keyCode: 36)!
+        #expect(DraftKeyCommand(event: repeated) == nil, "held key repeat must not re-fire copy")
     }
 
     // MARK: While composing (marked text)

@@ -41,8 +41,11 @@ enum ScreenshotDemo {
             if pinned, let id = history.items.first?.id { history.togglePin(id) }
         }
 
+        let draftURL = FileManager.default.temporaryDirectory.appending(path: "screenshot-draft.json")
+        try? FileManager.default.removeItem(at: draftURL)
+
         return PanelController(preferences: preferences,
-                               editor: EditorController(draftStore: DraftStore(defaults: defaults)),
+                               editor: EditorController(draftStore: DraftStore(fileURL: draftURL, legacyDefaults: nil)),
                                history: history,
                                pasteboard: NSPasteboard(name: NSPasteboard.Name(suiteName)))
     }

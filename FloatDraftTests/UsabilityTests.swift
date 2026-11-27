@@ -81,7 +81,7 @@ struct UsabilityTests {
         #expect(controller.editor.textView.string.isEmpty)
         #expect(controller.panel.isVisible)
         #expect(controller.panel.firstResponder === controller.editor.textView)
-        #expect(DraftStore(defaults: environment.defaults).load().text.isEmpty)
+        #expect(environment.makeDraftStore().load().text.isEmpty)
 
         controller.editor.textView.undoManager?.undo()
         #expect(controller.editor.textView.string == "first note")
@@ -249,5 +249,66 @@ struct UsabilityTests {
         controller.preferences.usesMonospacedFont = true
         try await Task.sleep(for: .milliseconds(50))
         #expect(controller.editor.textView.font?.isFixedPitch == true)
+    }
+
+    // MARK: Adversarial IME guards (H3)
+
+    @Test func panelShortcutsAndReCopyAreBlockedWhileEditorIsComposing() {
+        let controller = shownController(text: "")
+        defer { controller.hide(restoringFocus: false) }
+        controller.history.add("previous")
+        Clipboard.write("untouched", to: environment.pasteboard)
+        let originalSize = controller.preferences.editorFontSize
+        controller.editor.textView.beginComposition("へんかん")
+
+        let biggerItem = NSMenuItem(title: "Bigger", action: #selector(PanelController.increaseEditorFontSize(_:)), keyEquivalent: "+")
+        let historyItem = NSMenuItem(title: "History", action: #selector(PanelController.toggleHistory(_:)), keyEquivalent: "y")
+        #expect(controller.validateMenuItem(biggerItem) == false)
+        #expect(controller.validateMenuItem(historyItem) == false)
+
+        withMainMenu {
+            _ = controller.panel.performKeyEquivalent(with: commandKey("=", in: controller.panel))
+            _ = controller.panel.performKeyEquivalent(with: commandKey(",", in: controller.panel))
+        }
+        controller.reCopyLast()
+
+        #expect(controller.preferences.editorFontSize == originalSize)
+        #expect(controller.panel.isVisible)
+        #expect(controller.editor.textView.hasMarkedText())
+        #expect(environment.pasteboard.string(forType: .string) == "untouched")
+    }
+
+    @Test func historySearchCompositionBlocksToggleHistoryAndPinnedInsert() {
+        let controller = shownController(text: "draft")
+        defer { controller.hide(restoringFocus: false) }
+        controller.history.add("pinned snippet")
+        controller.history.togglePin(controller.history.items[0].id)
+        controller.setHistorySidebarVisible(true)
+
+        let searchEditor = NSTextView()
+        searchEditor.setMarkedText("けんさく", selectedRange: NSRange(location: 4, length: 0),
+                                   replacementRange: NSRange(location: NSNotFound, length: 0))
+        controller.panel.contentView?.addSubview(searchEditor)
+        defer { searchEditor.removeFromSuperview() }
+        controller.panel.makeFirstResponder(searchEditor)
+        #expect(controller.isComposing)
+
+        let historyItem = NSMenuItem(title: "History", action: #selector(PanelController.toggleHistory(_:)), keyEquivalent: "y")
+        let pinItem = NSMenuItem(title: "Insert", action: #selector(PanelController.insertPinnedItem(_:)), keyEquivalent: "1")
+        pinItem.tag = 1
+        #expect(controller.validateMenuItem(historyItem) == false)
+        #expect(controller.validateMenuItem(pinItem) == false)
+
+        controller.setHistorySidebarVisible(false)
+        controller.insert(controller.history.pinnedItems[0])
+        #expect(controller.preferences.showsHistorySidebar)
+        #expect(controller.editor.textView.string == "draft")
+    }
+
+    @Test func searchFieldDoesNotStealFocusOnInitialZeroRequest() {
+        let field = HistorySearchField(text: .constant(""), focusRequest: 0,
+                                       onSubmit: {}, onInsert: {}, onMove: { _ in }, onCancel: {})
+        let coordinator = field.makeCoordinator()
+        #expect(coordinator.handledFocusRequest == 0)
     }
 }

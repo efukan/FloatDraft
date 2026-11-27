@@ -29,6 +29,8 @@ struct PanelActions {
     var toggleHistory: () -> Void = {}
     var restore: (HistoryItem) -> Void = { _ in }
     var insert: (HistoryItem) -> Void = { _ in }
+    var togglePin: (HistoryItem.ID) -> Void = { _ in }
+    var deleteHistoryItem: (HistoryItem.ID) -> Void = { _ in }
     var requestClearHistory: () -> Void = {}
     var confirmClearHistory: () -> Void = {}
     var cancelClearHistory: () -> Void = {}

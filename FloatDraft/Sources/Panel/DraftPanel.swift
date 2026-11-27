@@ -51,6 +51,11 @@ final class DraftPanel: NSPanel {
     private static let escapeKeyCode: UInt16 = 53
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // E9: while any text view in the panel (editor or history search field) has an active IME
+        // composition, never forward key equivalents to the hidden main menu.
+        if let textView = firstResponder as? NSTextView, textView.hasMarkedText() {
+            return super.performKeyEquivalent(with: event)
+        }
         if super.performKeyEquivalent(with: event) {
             return true
         }

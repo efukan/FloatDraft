@@ -177,7 +177,7 @@ Lives in the menu bar, not the Dock. Optional launch at login.
 - **データの収集: 「データを収集しない」**
   - 下書き・履歴・設定はすべて端末内（サンドボックス内の UserDefaults と Application Support）に保存し、外部に送信しない
   - ネットワークの権限（entitlement）自体を持たない
-- プライバシーマニフェスト（`PrivacyInfo.xcprivacy`）: トラッキングなし、収集データなし、UserDefaults の利用理由 `CA92.1`
+- プライバシーマニフェスト（`PrivacyInfo.xcprivacy`）: トラッキングなし、収集データなし、UserDefaults の利用理由 `CA92.1`、システム起動時間（`systemUptime`）の利用理由 `35F9.1`
 
 ---
 

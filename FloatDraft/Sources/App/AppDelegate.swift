@@ -2,7 +2,7 @@ import AppKit
 import KeyboardShortcuts
 import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private static let onboardingCompletedKey = "onboarding.completed"
 
     private let loginItem = LoginItemController()
@@ -17,6 +17,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     }
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Register Services and App Intents early so cold-start launches from Shortcuts or Services
+        // find the panel controller ready before `applicationDidFinishLaunching` finishes.
+        NSApp.servicesProvider = ServicesProvider(panelController: panelController)
+        IntentTarget.panelController = panelController
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         trackAppearanceMode()
         NSApp.mainMenu = MainMenu.make()
@@ -25,8 +32,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KeyboardShortcuts.onKeyDown(for: .togglePanel) { [weak self] in
             self?.panelController.toggle(source: .hotkey)
         }
-        NSApp.servicesProvider = ServicesProvider(panelController: panelController)
-        IntentTarget.panelController = panelController
         #if DEBUG
         if let scene = ScreenshotDemo.scene {
             ScreenshotDemo.stage(scene, in: panelController)
@@ -90,12 +95,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController.editor.saveDraft()
     }
 
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(showSettings(_:)) {
+            // Never close the panel or disturb an active IME composition via ⌘,.
+            return !panelController.isComposing
+        }
+        return true
+    }
+
     @objc func showSettings(_ sender: Any?) {
         if settingsWindow == nil {
             settingsWindow = HostedWindowController(
                 title: String(localized: "FloatDraft Settings"),
                 rootView: SettingsView(preferences: preferences, loginItem: loginItem),
-                onClose: { [weak self] in self?.panelController.appWindowDidClose() }
+                onClose: { [weak self] in
+                    self?.panelController.appWindowDidClose(
+                        hasOtherVisibleAppWindows: self?.onboardingWindow?.isVisible == true
+                    )
+                }
             )
         }
         panelController.suspendForAppWindow()
@@ -113,9 +130,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     },
                     openSettings: { [weak self] in self?.showSettings(nil) }
                 ),
-                onClose: { UserDefaults.standard.set(true, forKey: Self.onboardingCompletedKey) }
+                onClose: { [weak self] in
+                    UserDefaults.standard.set(true, forKey: Self.onboardingCompletedKey)
+                    self?.panelController.appWindowDidClose(
+                        hasOtherVisibleAppWindows: self?.settingsWindow?.isVisible == true
+                    )
+                }
             )
         }
+        panelController.suspendForAppWindow()
         onboardingWindow?.show()
     }
 }

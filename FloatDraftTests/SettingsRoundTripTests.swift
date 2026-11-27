@@ -39,4 +39,31 @@ struct SettingsRoundTripTests {
         controller.appWindowDidClose()
         #expect(!controller.panel.isVisible, "the user already moved on from the old panel")
     }
+
+    @Test func closingOneAppWindowWhileAnotherStaysOpenKeepsPanelSuspended() {
+        let controller = environment.makePanelController()
+        controller.focus()
+        defer { controller.hide(restoringFocus: false) }
+
+        controller.suspendForAppWindow()
+        controller.appWindowDidClose(hasOtherVisibleAppWindows: true)
+        #expect(!controller.panel.isVisible, "panel must stay hidden while another app window is still open")
+
+        controller.appWindowDidClose(hasOtherVisibleAppWindows: false)
+        #expect(controller.panel.isVisible)
+    }
+
+    @Test func restoringPanelFromDisconnectedDisplayClampsBackOnScreen() {
+        let controller = environment.makePanelController()
+        controller.focus()
+        defer { controller.hide(restoringFocus: false) }
+        controller.panel.setFrame(NSRect(x: 100_000, y: 100_000, width: 440, height: 260), display: false)
+
+        controller.suspendForAppWindow()
+        controller.appWindowDidClose()
+
+        #expect(controller.panel.isVisible)
+        let frame = controller.panel.frame
+        #expect(NSScreen.screens.contains { $0.frame.intersects(frame) })
+    }
 }

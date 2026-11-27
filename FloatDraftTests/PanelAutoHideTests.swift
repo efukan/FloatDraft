@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import FloatDraft
@@ -49,5 +50,35 @@ struct PanelAutoHideTests {
             staysOpenAcrossSpaces: false, isVisible: true, isKey: false, secondsSinceResignKey: 0.1))
         #expect(!PanelAutoHide.shouldRefocusAfterSpaceChange(
             staysOpenAcrossSpaces: true, isVisible: true, isKey: true, secondsSinceResignKey: 0.1))
+    }
+}
+
+@Suite(.serialized)
+struct PanelAutoHideRaceTests {
+    private let environment = TestEnvironment()
+
+    @Test func becomingKeyCancelsPendingAutoHideTask() async throws {
+        let controller = environment.makePanelController()
+        controller.focus()
+        defer { controller.hide(restoringFocus: false) }
+
+        // Start a delayed auto-hide task via resignKey without a mouse click.
+        controller.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification))
+        // Immediately regain key focus before the 0.5s window elapses.
+        controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
+
+        try await Task.sleep(for: .seconds(PanelAutoHide.spaceSwitchWindow + 0.1))
+        #expect(controller.panel.isVisible, "a cancelled auto-hide task must not hide the panel later")
+    }
+
+    @Test func hidingCancelsPendingAutoHideAndSpaceRefocus() async throws {
+        let controller = environment.makePanelController()
+        controller.focus()
+
+        controller.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification))
+        controller.hide(restoringFocus: false)
+
+        try await Task.sleep(for: .seconds(PanelAutoHide.spaceSwitchWindow + 0.1))
+        #expect(!controller.panel.isVisible)
     }
 }

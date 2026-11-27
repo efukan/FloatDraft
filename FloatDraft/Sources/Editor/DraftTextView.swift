@@ -19,7 +19,7 @@ enum DraftKeyCommand: Equatable {
     private static let relevantModifiers: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
 
     init?(event: NSEvent) {
-        guard event.type == .keyDown else { return nil }
+        guard event.type == .keyDown, !event.isARepeat else { return nil }
         let modifiers = event.modifierFlags.intersection(Self.relevantModifiers)
         // "\r" is Return, "\u{3}" is the keypad Enter key.
         let isReturn = event.charactersIgnoringModifiers == "\r" || event.charactersIgnoringModifiers == "\u{3}"
@@ -78,6 +78,13 @@ final class DraftTextView: NSTextView {
         super.didChangeText()
         // The placeholder appears or disappears with the first or last character, outside the edited range.
         needsDisplay = true
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if hasMarkedText() {
+            return super.performKeyEquivalent(with: event)
+        }
+        return super.performKeyEquivalent(with: event)
     }
 
     override func doCommand(by selector: Selector) {

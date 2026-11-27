@@ -52,4 +52,20 @@ struct PanelPreferencesTests {
             #expect(PanelPreferences(defaults: defaults).positionMode == .mouseCursor)
         }
     }
+
+    @Test func invalidOrTinyPanelSizeAndOriginAreSanitized() {
+        withDefaults { defaults in
+            defaults.set([-50.0, 10.0], forKey: "panel.size")
+            defaults.set([Double.nan, 100.0], forKey: "panel.savedOrigin")
+            let preferences = PanelPreferences(defaults: defaults)
+            #expect(preferences.panelSize == DraftPanel.minimumContentSize)
+            #expect(preferences.savedOrigin == nil)
+
+            preferences.panelSize = CGSize(width: CGFloat.infinity, height: CGFloat.nan)
+            #expect(preferences.panelSize == PanelPreferences.defaultSize)
+
+            preferences.savedOrigin = CGPoint(x: CGFloat.nan, y: 10)
+            #expect(preferences.savedOrigin == nil)
+        }
+    }
 }

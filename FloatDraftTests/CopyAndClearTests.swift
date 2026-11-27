@@ -42,6 +42,16 @@ struct CopyAndClearTests {
         controller.hide(restoringFocus: false)
     }
 
+    @Test func invisibleOnlyDraftIsTreatedAsBlank() {
+        Clipboard.write("previous", to: environment.pasteboard)
+        let controller = shownController(text: "\u{200B}\u{FEFF}")
+        defer { controller.hide(restoringFocus: false) }
+        controller.copyAndClear()
+        #expect(clipboard == "previous")
+        #expect(controller.history.items.isEmpty)
+        #expect(controller.panel.isVisible)
+    }
+
     @Test func doesNothingWhileComposing() {
         Clipboard.write("previous", to: environment.pasteboard)
         let controller = shownController(text: "")
@@ -66,7 +76,7 @@ struct CopyAndClearTests {
         controller.editor.textView.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
         #expect(controller.panel.isVisible == false)
         #expect(controller.editor.textView.string == "keep me")
-        #expect(DraftStore(defaults: environment.defaults).load()
+        #expect(environment.makeDraftStore().load()
             == DraftSnapshot(text: "keep me", selection: NSRange(location: 2, length: 3)))
     }
 

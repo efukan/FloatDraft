@@ -15,9 +15,9 @@ final class ServicesProvider: NSObject {
 
     /// Selector `editInFloatDraft:userData:error:`, named by `NSMessage` in Info.plist.
     @objc func editInFloatDraft(_ pasteboard: NSPasteboard, userData: String?,
-                               error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+                               error: AutoreleasingUnsafeMutablePointer<NSString?>?) {
         if let message = receive(from: pasteboard) {
-            error.pointee = message as NSString
+            error?.pointee = message as NSString
         }
     }
 
@@ -28,8 +28,10 @@ final class ServicesProvider: NSObject {
             try panelController.addExternalText(text, showingPanel: true)
             return nil
         } catch {
-            // Still open the panel, so a composition in progress (the usual cause) is visible.
-            panelController.showEditor()
+            // Only open the panel when an active composition blocked the addition, so the user sees why.
+            if error == .composing {
+                panelController.showEditor()
+            }
             return String(localized: error.localizedStringResource)
         }
     }

@@ -81,8 +81,11 @@ struct PanelConfigurationTests {
         #expect(key(#selector(DraftTextView.toggleQuote(_:))) == ">")
         #expect(key(#selector(DraftTextView.wrapInCodeBlock(_:))) == "K")
         #expect(key(#selector(PanelController.newDraft(_:))) == "n")
+        #expect(key(#selector(NSWindow.performClose(_:))) == "w")
         #expect(key(#selector(PanelController.toggleHistory(_:))) == "y")
         #expect(key(#selector(AppDelegate.showSettings(_:))) == ",")
+        #expect(!makeController().panel.styleMask.contains(.closable),
+                "DraftPanel ignores ⌘W while Settings/Onboarding remain closable")
     }
 
     @Test func panelForwardsEditShortcutsToHiddenMenu() throws {

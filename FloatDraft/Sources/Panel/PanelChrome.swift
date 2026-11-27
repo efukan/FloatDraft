@@ -92,11 +92,13 @@ struct PanelStatusBar: View {
     static let height: CGFloat = PanelHeader.height
 
     let preferences: PanelPreferences
+    let ui: PanelUIState
     let status: EditorStatus
     let history: HistoryStore
     let actions: PanelActions
 
     private var palette: PanelPalette { preferences.theme.palette }
+    private var isEditorHidden: Bool { ui.overlay != nil }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -111,10 +113,14 @@ struct PanelStatusBar: View {
                 InvisibleCharactersWarning(count: stats.invisibleCharacters, palette: palette) {
                     actions.format(.tidyWhitespace)
                 }
+                .disabled(isEditorHidden)
+                .opacity(isEditorHidden ? 0.4 : 1)
             }
             Spacer(minLength: 0)
             StatusIconButton(systemImage: "doc.on.doc", help: "Copy without clearing (⌥⌘↩)", palette: palette,
                              action: actions.copyOnly)
+                .disabled(isEditorHidden)
+                .opacity(isEditorHidden ? 0.35 : 1)
             StatusIconButton(systemImage: "arrow.uturn.backward.circle",
                              help: "Re-copy the last text you copied with Copy & Clear", palette: palette,
                              action: actions.reCopyLast)
@@ -127,6 +133,8 @@ struct PanelStatusBar: View {
             }
             .buttonStyle(AccentButtonStyle(palette: palette))
             .focusable(false)
+            .disabled(isEditorHidden)
+            .opacity(isEditorHidden ? 0.4 : 1)
             .hoverTooltip("Copy the draft to the clipboard, clear it, and return to the previous app.")
         }
         .padding(.horizontal, 10)

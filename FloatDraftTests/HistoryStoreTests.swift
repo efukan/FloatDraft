@@ -217,4 +217,59 @@ struct HistoryStoreTests {
         history.add("hello")
         #expect(!history.matches(history.items[0], query: "bye"))
     }
+
+    @Test func pinnedShortcutNumbersMatchUnfilteredOrder() {
+        let history = environment.makeHistory()
+        for index in 1...10 {
+            history.add("pin \(index)")
+            history.togglePin(history.items[0].id)
+        }
+        // Newest pinned is first: pin 10 -> ⌘1, pin 9 -> ⌘2, ..., pin 2 -> ⌘9, pin 1 -> nil.
+        let numbers = history.pinnedShortcutNumbers
+        let visible = history.visibleItems(query: "pin 1")
+        let pin10 = visible.first { $0.text == "pin 10" }!
+        let pin1 = visible.first { $0.text == "pin 1" }!
+        #expect(numbers[pin10.id] == 1)
+        #expect(numbers[pin1.id] == nil)
+
+        let pin9 = history.pinnedItems.first { $0.text == "pin 9" }!
+        #expect(numbers[pin9.id] == 2, "Filtering to 'pin 9' still maps it to ⌘2, not ⌘1")
+    }
+
+    @Test func evictingLastCopiedPastTheLimitForgetsLastCopied() {
+        let history = environment.makeHistory()
+        history.add("oldest copied")
+        #expect(history.lastCopiedText == "oldest copied")
+        for index in 1...HistoryStore.unpinnedLimit {
+            history.add("stashed \(index)", recordAsLastCopied: false)
+        }
+        #expect(!history.items.contains { $0.text == "oldest copied" })
+        #expect(history.lastCopiedText == nil)
+        #expect(environment.makeHistory().lastCopiedText == nil)
+    }
+
+    @Test func deduplicatesDuplicateIDsOnLoad() throws {
+        let id = "6F9619FF-8B86-D011-B42D-00CF4FC964FF"
+        try writeHistoryFile(#"""
+            {"items":[
+                {"id":"\#(id)","text":"first","copiedAt":800000000,"isPinned":false},
+                {"id":"\#(id)","text":"duplicate","copiedAt":800000001,"isPinned":false}
+            ]}
+            """#)
+        let history = environment.makeHistory()
+        #expect(history.items.count == 1)
+        #expect(history.items[0].text == "first")
+    }
+
+    @Test func ioReadFailureDoesNotMoveHistoryFileAside() throws {
+        try writeHistoryFile(#"{"items":[],"lastCopiedText":"keep"}"#)
+        let path = environment.historyURL.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path) }
+
+        let history = environment.makeHistory()
+        #expect(history.items.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: path), "healthy file must not be renamed aside on I/O error")
+        #expect(try setAsideFiles().isEmpty)
+    }
 }

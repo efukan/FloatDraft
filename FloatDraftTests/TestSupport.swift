@@ -19,7 +19,7 @@ nonisolated final class TestEnvironment {
     deinit {
         defaults.removePersistentDomain(forName: suiteName)
         pasteboard.releaseGlobally()
-        try? FileManager.default.removeItem(at: historyURL.deletingLastPathComponent())
+        try? FileManager.default.removeItem(at: tempDirectory)
     }
 
     /// `removePersistentDomain` empties a suite, but cfprefsd later writes an empty plist for it into the
@@ -38,14 +38,20 @@ nonisolated final class TestEnvironment {
         }
     }()
 
-    @MainActor func makeEditor() -> EditorController {
-        EditorController(draftStore: DraftStore(defaults: defaults))
+    /// Fresh temporary directory for both draft.json and history.json.
+    private let tempDirectory = FileManager.default.temporaryDirectory
+        .appending(path: "FloatDraftTests-\(UUID().uuidString)")
+
+    var historyURL: URL { tempDirectory.appending(path: "history.json") }
+    var draftURL: URL { tempDirectory.appending(path: "draft.json") }
+
+    @MainActor func makeDraftStore() -> DraftStore {
+        DraftStore(fileURL: draftURL, legacyDefaults: defaults)
     }
 
-    /// History file in a fresh temporary directory.
-    let historyURL = FileManager.default.temporaryDirectory
-        .appending(path: "FloatDraftTests-\(UUID().uuidString)")
-        .appending(path: "history.json")
+    @MainActor func makeEditor() -> EditorController {
+        EditorController(draftStore: makeDraftStore())
+    }
 
     @MainActor func makeHistory(now: @escaping () -> Date = Date.init) -> HistoryStore {
         HistoryStore(fileURL: historyURL, now: now)

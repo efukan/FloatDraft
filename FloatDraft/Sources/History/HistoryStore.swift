@@ -38,17 +38,27 @@ final class HistoryStore {
         lastCopiedText = contents.lastCopiedText
     }
 
-    /// A file that exists but can't be read is moved aside, not left where the next save would overwrite it
-    /// with an empty history: pinned items may still be recoverable from it.
+    /// A file that exists but can't be decoded is moved aside, not left where the next save would overwrite it
+    /// with an empty history: pinned items may still be recoverable from it. Transient I/O read errors leave
+    /// the file untouched so a healthy history isn't misplaced.
     private static func load(from fileURL: URL) -> Contents {
         guard FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)) else { return Contents() }
-        if let data = try? Data(contentsOf: fileURL),
-           let contents = try? JSONDecoder().decode(Contents.self, from: data) {
-            return contents
+        let data: Data
+        do {
+            data = try Data(contentsOf: fileURL)
+        } catch {
+            return Contents()
         }
-        let aside = fileURL.deletingLastPathComponent().appending(path: "history.unreadable-\(UUID().uuidString).json")
-        try? FileManager.default.moveItem(at: fileURL, to: aside)
-        return Contents()
+        do {
+            var contents = try JSONDecoder().decode(Contents.self, from: data)
+            var seenIDs = Set<HistoryItem.ID>()
+            contents.items = contents.items.filter { seenIDs.insert($0.id).inserted }
+            return contents
+        } catch {
+            let aside = fileURL.deletingLastPathComponent().appending(path: "history.unreadable-\(UUID().uuidString).json")
+            try? FileManager.default.moveItem(at: fileURL, to: aside)
+            return Contents()
+        }
     }
 
     static var defaultFileURL: URL {
@@ -58,6 +68,14 @@ final class HistoryStore {
 
     var pinnedItems: [HistoryItem] { items.filter(\.isPinned) }
     var recentItems: [HistoryItem] { items.filter { !$0.isPinned } }
+
+    /// Shortcut numbers (1–9) for the first nine pinned items in unfiltered order, matching ⌘1–⌘9.
+    var pinnedShortcutNumbers: [HistoryItem.ID: Int] {
+        Dictionary(
+            pinnedItems.prefix(9).enumerated().map { ($0.element.id, $0.offset + 1) },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
 
     /// What the sidebar lists for `query`, in display order: matching pinned items, then matching recent ones.
     func visibleItems(query: String) -> [HistoryItem] {
@@ -127,14 +145,18 @@ final class HistoryStore {
             unpinnedSeen += 1
             return unpinnedSeen > Self.unpinnedLimit
         }
+        forgetLastCopiedIfDeleted()
     }
 
     private func save() {
         let contents = Contents(items: items, lastCopiedText: lastCopiedText)
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
+                                                    withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
             try JSONEncoder().encode(contents).write(to: fileURL, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600],
+                                                   ofItemAtPath: fileURL.path(percentEncoded: false))
         } catch {
             // History is a convenience: a failed write must never block copying.
             assertionFailure("Failed to save history: \(error)")

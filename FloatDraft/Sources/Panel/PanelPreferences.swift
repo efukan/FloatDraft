@@ -85,12 +85,22 @@ final class PanelPreferences {
     }
 
     @ObservationIgnored var savedOrigin: CGPoint? {
-        didSet { defaults.set(savedOrigin.map { [$0.x, $0.y] }, forKey: Key.savedOrigin) }
+        didSet {
+            if let origin = savedOrigin, !(origin.x.isFinite && origin.y.isFinite) {
+                savedOrigin = nil
+                return
+            }
+            defaults.set(savedOrigin.map { [$0.x, $0.y] }, forKey: Key.savedOrigin)
+        }
     }
 
     /// Size of the panel without the history sidebar.
     @ObservationIgnored var panelSize: CGSize {
-        didSet { defaults.set([panelSize.width, panelSize.height], forKey: Key.size) }
+        didSet {
+            let clamped = Self.clampSize(panelSize)
+            if clamped != panelSize { panelSize = clamped; return }
+            defaults.set([panelSize.width, panelSize.height], forKey: Key.size)
+        }
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -99,7 +109,7 @@ final class PanelPreferences {
         isPinned = defaults.bool(forKey: Key.isPinned)
         staysOpenAcrossSpaces = defaults.object(forKey: Key.staysOpenAcrossSpaces) as? Bool ?? true
         savedOrigin = Self.pair(defaults, Key.savedOrigin).map { CGPoint(x: $0, y: $1) }
-        panelSize = Self.pair(defaults, Key.size).map { CGSize(width: $0, height: $1) } ?? Self.defaultSize
+        panelSize = Self.pair(defaults, Key.size).map { Self.clampSize(CGSize(width: $0, height: $1)) } ?? Self.defaultSize
         backgroundOpacity = Self.clampOpacity(defaults.object(forKey: Key.backgroundOpacity) as? Double ?? 1.0)
         theme = defaults.string(forKey: Key.theme).flatMap(PanelTheme.init) ?? .paper
         showsHistorySidebar = defaults.bool(forKey: Key.showsHistorySidebar)
@@ -113,8 +123,18 @@ final class PanelPreferences {
         min(max(value, opacityRange.lowerBound), opacityRange.upperBound)
     }
 
+    private static func clampSize(_ size: CGSize) -> CGSize {
+        guard size.width.isFinite, size.height.isFinite else { return defaultSize }
+        return CGSize(
+            width: max(size.width, DraftPanel.minimumContentSize.width),
+            height: max(size.height, DraftPanel.minimumContentSize.height)
+        )
+    }
+
     private static func pair(_ defaults: UserDefaults, _ key: String) -> (Double, Double)? {
-        guard let values = defaults.array(forKey: key) as? [Double], values.count == 2 else { return nil }
+        guard let values = defaults.array(forKey: key) as? [Double],
+              values.count == 2,
+              values[0].isFinite, values[1].isFinite else { return nil }
         return (values[0], values[1])
     }
 }

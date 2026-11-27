@@ -223,6 +223,16 @@
         }
       }
     },
+    "Close": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閉じる"
+          }
+        }
+      }
+    },
     "Code Block": {
       "localizations": {
         "ja": {

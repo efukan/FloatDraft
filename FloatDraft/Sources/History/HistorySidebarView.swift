@@ -60,9 +60,10 @@ struct HistorySidebarView: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2) {
                             if !pinned.isEmpty {
+                                let shortcutNumbers = history.pinnedShortcutNumbers
                                 SectionHeader(title: "Pinned", palette: palette)
-                                ForEach(Array(pinned.enumerated()), id: \.element.id) { index, item in
-                                    row(item, shortcutNumber: index < 9 ? index + 1 : nil)
+                                ForEach(pinned) { item in
+                                    row(item, shortcutNumber: shortcutNumbers[item.id])
                                 }
                             }
                             if !recent.isEmpty {
@@ -200,12 +201,12 @@ private struct HistoryRow: View {
             if isHovered || item.isPinned {
                 RowIconButton(systemImage: item.isPinned ? "pin.fill" : "pin",
                               help: item.isPinned ? "Unpin" : "Pin", palette: palette) {
-                    history.togglePin(item.id)
+                    actions.togglePin(item.id)
                 }
             }
             if isHovered {
                 RowIconButton(systemImage: "trash", help: "Delete", palette: palette) {
-                    history.delete(item.id)
+                    actions.deleteHistoryItem(item.id)
                 }
             }
         }

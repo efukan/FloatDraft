@@ -165,6 +165,16 @@ struct TextTransformsTests {
     @Test func blankExternalTextIsIgnored() {
         #expect(TextTransforms.addingExternalText(" \n\t", to: "old") == nil)
         #expect(TextTransforms.addingExternalText("", to: "") == nil)
+        #expect(TextTransforms.addingExternalText("\u{200B}\u{FEFF}", to: "old") == nil)
+    }
+
+    @Test func outOfBoundsSelectionDoesNotCrashLineRange() {
+        let text = "line one\nline two"
+        let full = NSRange(location: 0, length: (text as NSString).length)
+        #expect(TextTransforms.lineRange(in: text, selection: NSRange(location: NSNotFound, length: 3)) == full)
+        #expect(TextTransforms.lineRange(in: text, selection: NSRange(location: 999, length: 5)) == full)
+        #expect(TextTransforms.lineRange(in: text, selection: NSRange(location: 10, length: 999))
+            == NSRange(location: 9, length: 8))
     }
 }
 
@@ -199,6 +209,37 @@ struct InvisibleCharactersTests {
 
     @Test func aSelectorWithNothingBeforeItIsInvisible() {
         #expect(InvisibleCharacters.removing(from: "\u{FE0F}x") == "x")
+    }
+
+    @Test func blackFlagPrefixDoesNotWhitelistSmuggledTags() {
+        // Hidden uppercase/space/long/unterminated tags after U+1F3F4 must be detected and stripped.
+        let smuggled = "\u{1F3F4}\u{E0049}\u{E0047}\u{E004E}\u{E004F}\u{E0052}\u{E0045}"
+        #expect(InvisibleCharacters.count(in: smuggled) == 6)
+        #expect(InvisibleCharacters.removing(from: smuggled) == "\u{1F3F4}")
+        #expect(InvisibleCharacters.count(in: InvisibleCharacters.removing(from: smuggled)) == 0)
+
+        // Too-long lowercase tag payload even with U+E007F terminator.
+        let tooLong = "\u{1F3F4}\u{E0061}\u{E0062}\u{E0063}\u{E0064}\u{E0065}\u{E0066}\u{E0067}\u{E007F}"
+        #expect(InvisibleCharacters.count(in: tooLong) == 8)
+        #expect(InvisibleCharacters.removing(from: tooLong) == "\u{1F3F4}")
+
+        // Trailing tags after a valid subdivision flag's cancel tag.
+        let trailingAfterFlag = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}\u{E0041}"
+        #expect(InvisibleCharacters.count(in: trailingAfterFlag) == 7)
+        #expect(InvisibleCharacters.removing(from: trailingAfterFlag) == "\u{1F3F4}")
+    }
+
+    @Test func interleavedRemovedScalarsAndVariationSelectorsAreIdempotent() {
+        let interleaved = "a\u{FE00}\u{E0041}\u{FE01}\u{E0042}\u{FE02}"
+        #expect(InvisibleCharacters.count(in: interleaved) == 4)
+        let cleaned = InvisibleCharacters.removing(from: interleaved)
+        #expect(cleaned == "a\u{FE00}")
+        #expect(InvisibleCharacters.count(in: cleaned) == 0)
+
+        // A removed tag before a leading variation selector leaves no base, so both must be removed.
+        let orphan = "\u{E0041}\u{FE00}b"
+        #expect(InvisibleCharacters.count(in: orphan) == 2)
+        #expect(InvisibleCharacters.removing(from: orphan) == "b")
     }
 
     @Test func statusBarCountsThem() {

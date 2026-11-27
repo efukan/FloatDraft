@@ -15,6 +15,24 @@ cd "$(dirname "$0")/.."
 
 mkdir -p build/logs
 
+verify_archive() {
+    local app="$1/Products/Applications/FloatDraft.app"
+    local bin="$app/Contents/MacOS/FloatDraft"
+    local archs
+    archs="$(lipo -archs "$bin")"
+    [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || { echo "archive is not universal: $archs"; exit 1; }
+    local signed_bundles
+    signed_bundles="$(find "$app/Contents/Resources" -name '*.bundle' -maxdepth 1 -exec test -d '{}/Contents/_CodeSignature' \; -print)"
+    [[ -z "$signed_bundles" ]] || { echo "signed resource bundle found in archive: $signed_bundles"; exit 1; }
+    local ent
+    ent="$(mktemp)"
+    codesign -d --entitlements - --xml "$bin" 2>/dev/null >"$ent"
+    local extra
+    extra="$(plutil -convert json -o - "$ent" | /usr/bin/python3 -I -c 'import json,sys; print("\n".join(sorted(json.load(sys.stdin))))' | grep -v '^com.apple.security.app-sandbox$' || true)"
+    rm -f "$ent"
+    [[ -z "$extra" ]] || { echo "unexpected entitlements in archive:"; echo "$extra"; exit 1; }
+}
+
 if [[ "${1:-}" == "--local" ]]; then
     ARCHIVE="build/local-archive/FloatDraft.xcarchive"
     xcodegen generate --quiet
@@ -22,6 +40,7 @@ if [[ "${1:-}" == "--local" ]]; then
     xcodebuild -project FloatDraft.xcodeproj -scheme FloatDraft -configuration Release \
         -archivePath "$ARCHIVE" archive >build/logs/archive.log 2>&1 \
         || { grep -E 'error:' build/logs/archive.log | sort -u; echo "archive failed (see build/logs/archive.log)"; exit 1; }
+    verify_archive "$ARCHIVE"
     echo "Local archive: $ARCHIVE"
     exit 0
 fi
@@ -41,6 +60,7 @@ for existing in "$ARCHIVES_ROOT"/*/"$ARCHIVE_NAME"; do
 done
 
 : "${TEAM_ID:?Set TEAM_ID to your Apple Developer Team ID, or pass --local}"
+[[ "$TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "TEAM_ID must be a 10-character uppercase alphanumeric Apple Developer Team ID"; exit 1; }
 SIGNING=(CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_IDENTITY="Apple Development")
 
 ARCHIVE="$ARCHIVES_ROOT/$(date +%F)/$ARCHIVE_NAME"
@@ -51,6 +71,7 @@ rm -rf "$EXPORT"
 xcodebuild -project FloatDraft.xcodeproj -scheme FloatDraft -configuration Release \
     -archivePath "$ARCHIVE" -allowProvisioningUpdates "${SIGNING[@]}" archive >build/logs/archive.log 2>&1 \
     || { grep -E 'error:' build/logs/archive.log | sort -u; echo "archive failed (see build/logs/archive.log)"; exit 1; }
+verify_archive "$ARCHIVE"
 
 OPTIONS="build/ExportOptions.plist"
 cat >"$OPTIONS" <<PLIST

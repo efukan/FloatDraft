@@ -78,4 +78,26 @@ struct HoverTooltipTests {
         controller.hide(restoringFocus: false)
         #expect(!HoverTooltip.shared.window.isVisible)
     }
+
+    @Test func switchingOverlayOrSidebarHidesTheTooltip() {
+        let environment = TestEnvironment()
+        let controller = environment.makePanelController()
+        controller.focus()
+        defer { controller.hide(restoringFocus: false) }
+
+        HoverTooltip.shared.show(Text(verbatim: "settings"), below: NSRect(x: 400, y: 400, width: 20, height: 20))
+        controller.setOverlay(.quickSettings)
+        #expect(!HoverTooltip.shared.window.isVisible)
+
+        HoverTooltip.shared.show(Text(verbatim: "history"), below: NSRect(x: 400, y: 400, width: 20, height: 20))
+        controller.setHistorySidebarVisible(true)
+        #expect(!HoverTooltip.shared.window.isVisible)
+    }
+
+    @Test func scheduledTooltipDoesNotAppearWhenAnchorDisappears() async throws {
+        HoverTooltip.shared.hide()
+        HoverTooltip.shared.schedule(Text(verbatim: "ghost"), owner: UUID()) { nil }
+        try await Task.sleep(for: HoverTooltip.delay + .milliseconds(80))
+        #expect(!HoverTooltip.shared.window.isVisible)
+    }
 }

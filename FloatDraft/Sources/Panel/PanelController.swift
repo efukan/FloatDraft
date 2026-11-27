@@ -27,6 +27,9 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
     private var lastSpaceChangeUptime: TimeInterval?
     private var lastResignKeyUptime: TimeInterval?
     private var refocusGeneration = 0
+    private var refocusTask: Task<Void, Never>?
+    private var pendingAutoHideTask: Task<Void, Never>?
+    private var appliedTheme: PanelTheme?
 
     // Created in makePanel().
     /// Holds the system blur and the theme's painted backgrounds; the opacity setting fades only this view.
@@ -80,6 +83,8 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
     }
 
     func show() {
+        cancelPendingAutoHide()
+        cancelPendingRefocus()
         // Opened again (e.g. by the hotkey) while Settings is up: that is now where the panel belongs.
         panelToRestore = nil
         rememberIfExternal(NSWorkspace.shared.frontmostApplication)
@@ -109,6 +114,8 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
 
     /// Brings the panel forward and gives keyboard focus to the editor or open overlay, without moving it.
     func focus() {
+        cancelPendingAutoHide()
+        cancelPendingRefocus()
         panel.makeKeyAndOrderFront(nil)
         refocus()
     }
@@ -121,6 +128,9 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
     ///   False when the panel hides because the user clicked another app (D1): reactivating
     ///   `previousApp` then would steal focus from the app they just chose.
     func hide(restoringFocus: Bool) {
+        cancelPendingAutoHide()
+        cancelPendingRefocus()
+        lastResignKeyUptime = nil
         guard panel.isVisible else { return }
         HoverTooltip.shared.hide()
         ui.isConfirmingClearHistory = false
@@ -144,14 +154,31 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
         hide(restoringFocus: false)
     }
 
-    /// Settings closed: return to the panel exactly as it was, or, if it was not open, to the previous app.
-    func appWindowDidClose() {
+    /// An app window (Settings, Onboarding) closed: return to the panel (falling back to the current screen if
+    /// the original display was disconnected), or to the previous app when no other app window stays open.
+    func appWindowDidClose(hasOtherVisibleAppWindows: Bool = false) {
         guard let restore = panelToRestore else {
-            returnFocusToPreviousApp()
+            if !hasOtherVisibleAppWindows {
+                returnFocusToPreviousApp()
+            }
             return
         }
+        guard !hasOtherVisibleAppWindows else { return }
         panelToRestore = nil
-        moveProgrammatically(to: restore.frame)
+        let screens = screenGeometries
+        let targetFrame: CGRect
+        if PanelPlacement.screen(bestMatching: restore.frame, in: screens) != nil {
+            targetFrame = restore.frame
+        } else {
+            targetFrame = PanelPlacement.frame(
+                mode: .mouseCursor,
+                size: restore.frame.size,
+                mouse: NSEvent.mouseLocation,
+                savedOrigin: nil,
+                screens: screens
+            )
+        }
+        moveProgrammatically(to: targetFrame)
         panel.makeKeyAndOrderFront(nil)
         setOverlay(restore.overlay)
     }
@@ -171,7 +198,8 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
     /// in the view hierarchy, only hidden, so its text and undo history survive (E6).
     func setOverlay(_ overlay: PanelOverlay?) {
         // E9: never hide the editor in the middle of an IME composition.
-        guard overlay == nil || !editor.textView.hasMarkedText() else { return }
+        guard overlay == nil || !isComposing else { return }
+        HoverTooltip.shared.hide()
         ui.overlay = overlay
         editor.scrollView.isHidden = overlay != nil
         quickSettingsHost?.isHidden = overlay != .quickSettings
@@ -221,8 +249,9 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
     /// Shows or hides history beside the editor, widening or narrowing the panel to make room, and puts
     /// keyboard focus in the search field (on show) or back in the editor (on hide).
     func setHistorySidebarVisible(_ visible: Bool) {
-        // E9: moving focus to the search field mid-composition would disturb the input method.
-        guard !editor.textView.hasMarkedText() else { return }
+        // E9: moving focus or hiding the search field mid-composition would disturb the input method.
+        guard !isComposing else { return }
+        HoverTooltip.shared.hide()
         ui.isConfirmingClearHistory = false
         if preferences.showsHistorySidebar != visible {
             preferences.showsHistorySidebar = visible
@@ -256,7 +285,9 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
         moveProgrammatically(to: frame)
     }
 
-    private var isComposing: Bool {
+    /// True while either the draft editor or any text field inside the panel (such as the history search field)
+    /// has an active IME composition.
+    var isComposing: Bool {
         if editor.textView.hasMarkedText() { return true }
         if let textView = panel.firstResponder as? NSTextView, textView.hasMarkedText() { return true }
         return false
@@ -264,13 +295,15 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
-        case #selector(newDraft(_:)):
+        case #selector(newDraft(_:)),
+             #selector(toggleHistory(_:)),
+             #selector(increaseEditorFontSize(_:)),
+             #selector(decreaseEditorFontSize(_:)),
+             #selector(resetEditorFontSize(_:)):
             return !isComposing
-        case #selector(toggleHistory(_:)):
-            return !editor.textView.hasMarkedText()
         case #selector(insertPinnedItem(_:)):
-            // Key equivalents fire before the input method: never insert into a composition.
-            return !editor.textView.hasMarkedText() && pinnedItem(forTag: menuItem.tag) != nil
+            // Key equivalents fire before the input method: never insert into or steal focus from a composition.
+            return !isComposing && pinnedItem(forTag: menuItem.tag) != nil
         default:
             return true
         }
@@ -292,10 +325,11 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
     }
 
     /// ⌘Return or the Copy & Clear button: copy the draft, record it in history, clear it (undoably),
-    /// hide, and return focus. Does nothing while composing or when the draft is blank.
+    /// hide, and return focus. Does nothing while composing, when the draft is blank, or if clipboard write fails.
     func copyAndClear() {
-        guard let text = editor.takeTextForCopy() else { return }
-        Clipboard.write(text, to: pasteboard)
+        guard !isComposing, let text = editor.copyableText else { return }
+        guard Clipboard.write(text, to: pasteboard) else { return }
+        guard editor.takeTextForCopy() != nil else { return }
         history.add(text)
         finishCopy()
     }
@@ -303,24 +337,22 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
     /// ⌥⌘Return or the copy button: copy the draft and record it in history, keeping the text and
     /// the panel — for sending the same text to several places. Does nothing when blank.
     func copyOnly() {
-        guard !editor.textView.hasMarkedText() else { return }
-        let text = editor.textView.string
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        Clipboard.write(text, to: pasteboard)
+        guard !isComposing, let text = editor.copyableText else { return }
+        guard Clipboard.write(text, to: pasteboard) else { return }
         history.add(text)
         copyToast.show(centeredIn: panel.frame)
     }
 
     /// Puts the last Copy & Clear text back on the clipboard and returns to the previous app.
     func reCopyLast() {
-        guard let text = history.lastCopiedText else { return }
-        Clipboard.write(text, to: pasteboard)
+        guard !isComposing, let text = history.lastCopiedText else { return }
+        guard Clipboard.write(text, to: pasteboard) else { return }
         finishCopy()
     }
 
     /// Replaces the draft with a history entry as one undo step (D7), then returns to the editor.
     func restore(_ item: HistoryItem) {
-        guard !editor.textView.hasMarkedText() else { return }
+        guard !isComposing else { return }
         editor.replaceAll(with: item.text, actionName: String(localized: "Restore from History"))
         setOverlay(nil)
         focusEditor()
@@ -329,17 +361,46 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
     /// ⌥-click / ⌥Return in history, or ⌘1–⌘9 for pinned items: inserts at the caret instead of replacing,
     /// so pinned items work as reusable snippets.
     func insert(_ item: HistoryItem) {
-        guard editor.insertAtCursor(item.text, actionName: String(localized: "Insert from History")) else { return }
+        guard !isComposing,
+              editor.insertAtCursor(item.text, actionName: String(localized: "Insert from History")) else { return }
         setOverlay(nil)
         focusEditor()
     }
 
     // ⌘+ / ⌘− / ⌘0 (hidden View menu)
-    @objc func increaseEditorFontSize(_ sender: Any?) { preferences.editorFontSize += 1 }
-    @objc func decreaseEditorFontSize(_ sender: Any?) { preferences.editorFontSize -= 1 }
-    @objc func resetEditorFontSize(_ sender: Any?) { preferences.editorFontSize = PanelPreferences.defaultFontSize }
+    @objc func increaseEditorFontSize(_ sender: Any?) {
+        guard !isComposing else { return }
+        preferences.editorFontSize += 1
+    }
 
-    // MARK: - Clearing history (confirmed in the sidebar footer)
+    @objc func decreaseEditorFontSize(_ sender: Any?) {
+        guard !isComposing else { return }
+        preferences.editorFontSize -= 1
+    }
+
+    @objc func resetEditorFontSize(_ sender: Any?) {
+        guard !isComposing else { return }
+        preferences.editorFontSize = PanelPreferences.defaultFontSize
+    }
+
+    // MARK: - Clearing and managing history (confirmed in the sidebar footer)
+
+    func togglePin(_ id: HistoryItem.ID) {
+        history.togglePin(id)
+        if history.recentItems.isEmpty {
+            ui.isConfirmingClearHistory = false
+        }
+    }
+
+    func deleteHistoryItem(_ id: HistoryItem.ID) {
+        history.delete(id)
+        if ui.historySelection == id {
+            ui.historySelection = nil
+        }
+        if history.recentItems.isEmpty {
+            ui.isConfirmingClearHistory = false
+        }
+    }
 
     func requestClearHistory() {
         guard !history.recentItems.isEmpty else { return }
@@ -373,8 +434,10 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
         // The editor's undo manager is its window's: create the panel first, even if it stays hidden,
         // or text sent before the panel was ever opened could not be undone.
         _ = panel
-        guard !editor.textView.hasMarkedText() else { throw .composing }
+        guard !isComposing else { throw .composing }
         guard editor.addExternalText(text) else { throw .nothingToAdd }
+        // Save immediately so background Shortcuts (openPanel: false) do not lose the draft if the app exits.
+        editor.saveDraft()
         if showingPanel {
             showEditor()
         }
@@ -425,8 +488,13 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
         preferences.savedOrigin = panel.frame.origin
     }
 
+    func windowDidBecomeKey(_ notification: Notification) {
+        cancelPendingAutoHide()
+    }
+
     func windowDidResignKey(_ notification: Notification) {
         guard !isHiding, panel.isVisible else { return }
+        cancelPendingAutoHide()
         let now = ProcessInfo.processInfo.systemUptime
         lastResignKeyUptime = now
         let action = PanelAutoHide.resignKeyAction(
@@ -437,19 +505,39 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
         )
         switch action {
         case .stay:
-            break
+            cancelPendingRefocus()
         case .refocus:
             regainFocusAfterSpaceSwitch()
         case .hide:
+            cancelPendingRefocus()
             autoHide()
         case .hideUnlessSpaceChanges:
-            Task { @MainActor [weak self] in
+            cancelPendingRefocus()
+            let resignUptime = now
+            pendingAutoHideTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(PanelAutoHide.spaceSwitchWindow))
                 // A Space change in the meantime made the panel key again; so did the user reopening it.
-                guard let self, self.panel.isVisible, !self.panel.isKeyWindow, !self.preferences.isPinned else { return }
+                guard !Task.isCancelled,
+                      let self,
+                      self.lastResignKeyUptime == resignUptime,
+                      self.panel.isVisible,
+                      !self.panel.isKeyWindow,
+                      !self.preferences.isPinned else { return }
+                self.pendingAutoHideTask = nil
                 self.autoHide()
             }
         }
+    }
+
+    private func cancelPendingAutoHide() {
+        pendingAutoHideTask?.cancel()
+        pendingAutoHideTask = nil
+    }
+
+    private func cancelPendingRefocus() {
+        refocusGeneration += 1
+        refocusTask?.cancel()
+        refocusTask = nil
     }
 
     private func autoHide() {
@@ -464,17 +552,20 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
     /// (Esc, clicks elsewhere). So take focus back right after the callback, as soon as possible because the
     /// panel looks inactive (no caret) until then, and check again as the switch settles.
     private func regainFocusAfterSpaceSwitch() {
-        refocusGeneration += 1
+        cancelPendingRefocus()
         let generation = refocusGeneration
-        Task { @MainActor [weak self] in
+        refocusTask = Task { @MainActor [weak self] in
             for delay in PanelAutoHide.refocusDelays {
                 if delay > 0 {
                     try? await Task.sleep(for: .seconds(delay))
                 }
-                guard let self, generation == self.refocusGeneration, self.panel.isVisible else { return }
+                guard !Task.isCancelled, let self, generation == self.refocusGeneration, self.panel.isVisible else { return }
                 // Already key: ordering it front again would only redraw it.
                 guard !self.panel.isKeyWindow else { continue }
                 self.panel.makeKey()
+            }
+            if let self, generation == self.refocusGeneration {
+                self.refocusTask = nil
             }
         }
     }
@@ -490,6 +581,7 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
             isKey: panel.isKeyWindow,
             secondsSinceResignKey: now - resignedAt
         ) {
+            cancelPendingAutoHide()
             regainFocusAfterSpaceSwitch()
         }
     }
@@ -508,6 +600,8 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
             toggleHistory: { [weak self] in self?.toggleHistory(nil) },
             restore: { [weak self] in self?.restore($0) },
             insert: { [weak self] in self?.insert($0) },
+            togglePin: { [weak self] in self?.togglePin($0) },
+            deleteHistoryItem: { [weak self] in self?.deleteHistoryItem($0) },
             requestClearHistory: { [weak self] in self?.requestClearHistory() },
             confirmClearHistory: { [weak self] in self?.confirmClearHistory() },
             cancelClearHistory: { [weak self] in self?.cancelClearHistory() },
@@ -532,9 +626,12 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
         withObservationTracking {
             let theme = preferences.theme
             backgroundView?.alphaValue = preferences.backgroundOpacity
-            themeBackground?.palette = theme.palette
-            panel.appearance = theme.forcedAppearance
-            editor.textView.applyPalette(theme.palette)
+            if appliedTheme != theme {
+                appliedTheme = theme
+                themeBackground?.palette = theme.palette
+                panel.appearance = theme.forcedAppearance
+                editor.textView.applyPalette(theme.palette)
+            }
             editor.textView.applyFont(size: preferences.editorFontSize, monospaced: preferences.usesMonospacedFont)
         } onChange: { [weak self] in
             Task { @MainActor in self?.trackAppearance() }
@@ -569,7 +666,7 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
         let actions = self.actions
         let header = HeaderHostingView(rootView: PanelHeader(preferences: preferences, ui: ui, actions: actions))
         let statusBar = NSHostingView(rootView: PanelStatusBar(
-            preferences: preferences, status: editor.status, history: history, actions: actions))
+            preferences: preferences, ui: ui, status: editor.status, history: history, actions: actions))
         let sidebar = NSHostingView(rootView: HistorySidebarView(
             history: history, ui: ui, preferences: preferences, actions: actions))
         let quickSettings = NSHostingView(rootView: QuickSettingsView(preferences: preferences, actions: actions))

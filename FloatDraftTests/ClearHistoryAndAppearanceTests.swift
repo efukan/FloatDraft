@@ -67,6 +67,24 @@ struct ClearHistoryAndAppearanceTests {
         #expect(controller.history.items.count == 3)
     }
 
+    @Test func deletingOrPinningLastUnpinnedItemDismissesClearConfirmation() {
+        let controller = controllerWithHistory()
+        defer { controller.hide(restoringFocus: false) }
+        controller.requestClearHistory()
+        #expect(controller.ui.isConfirmingClearHistory)
+
+        for item in controller.history.recentItems {
+            controller.deleteHistoryItem(item.id)
+        }
+        #expect(!controller.ui.isConfirmingClearHistory, "confirmation banner must not linger with 0 unpinned items")
+
+        controller.history.add("another recent")
+        controller.requestClearHistory()
+        #expect(controller.ui.isConfirmingClearHistory)
+        controller.togglePin(controller.history.recentItems[0].id)
+        #expect(!controller.ui.isConfirmingClearHistory)
+    }
+
     // MARK: Appearance mode
 
     @Test func appearanceModeMapsToAppKit() {

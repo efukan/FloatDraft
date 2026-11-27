@@ -17,8 +17,18 @@ struct AppBundleTests {
         #expect(info["LSMinimumSystemVersion"] as? String == "14.0")
     }
 
-    @Test func privacyManifestIsBundled() {
-        #expect(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy") != nil)
+    @Test func privacyManifestIsBundled() throws {
+        let url = try #require(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let data = try Data(contentsOf: url)
+        let manifest = try #require(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        let apiTypes = try #require(manifest["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        let reasonsByType = Dictionary(uniqueKeysWithValues: apiTypes.compactMap { entry -> (String, [String])? in
+            guard let type = entry["NSPrivacyAccessedAPIType"] as? String,
+                  let reasons = entry["NSPrivacyAccessedAPITypeReasons"] as? [String] else { return nil }
+            return (type, reasons)
+        })
+        #expect(reasonsByType["NSPrivacyAccessedAPICategoryUserDefaults"] == ["CA92.1"])
+        #expect(reasonsByType["NSPrivacyAccessedAPICategorySystemBootTime"] == ["35F9.1"])
     }
 
     @Test func japaneseStringsAreBundled() throws {

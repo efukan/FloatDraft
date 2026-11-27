@@ -66,13 +66,20 @@ enum TextTransforms {
         return makeEdit(text: text, target: target, replacement: replacement, selection: selection)
     }
 
+    /// True when the string has no visible non-whitespace content (whitespace, newlines, or invisible characters only).
+    static func isEffectivelyBlank(_ text: String) -> Bool {
+        InvisibleCharacters.removing(from: text)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty
+    }
+
     /// Text sent from another app (Services menu, Shortcuts). A blank draft is replaced; otherwise the text
     /// is appended on a new line, so nothing already written is lost. The caret ends after the added text.
     /// Returns nil when the incoming text is blank.
     static func addingExternalText(_ incoming: String, to text: String) -> TextEdit? {
-        guard !incoming.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        guard !isEffectivelyBlank(incoming) else { return nil }
         let length = (text as NSString).length
-        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if isEffectivelyBlank(text) {
             return TextEdit(range: NSRange(location: 0, length: length), replacement: incoming,
                             selectionAfter: NSRange(location: (incoming as NSString).length, length: 0))
         }
@@ -87,8 +94,13 @@ enum TextTransforms {
     /// The full lines covered by the selection, or the whole text when the selection is empty.
     static func lineRange(in text: String, selection: NSRange) -> NSRange {
         let string = text as NSString
-        guard selection.length > 0 else { return NSRange(location: 0, length: string.length) }
-        return string.paragraphRange(for: selection)
+        guard selection.length > 0, selection.location != NSNotFound else {
+            return NSRange(location: 0, length: string.length)
+        }
+        let location = min(max(selection.location, 0), string.length)
+        let length = min(max(selection.length, 0), string.length - location)
+        guard length > 0 else { return NSRange(location: 0, length: string.length) }
+        return string.paragraphRange(for: NSRange(location: location, length: length))
     }
 
     /// Pasted text keeps its line endings (CRLF from Windows, U+2028 from word processors), but the operations
@@ -156,20 +168,45 @@ enum InvisibleCharacters {
 
     /// Calls `body` with each scalar of the grapheme cluster and whether it is kept.
     private static func forEachScalar(of character: Character, _ body: (Unicode.Scalar, Bool) -> Void) {
-        let isTagFlag = character.unicodeScalars.first?.value == 0x1F3F4
-        var previous: Unicode.Scalar?
+        let isTagFlag = isValidTagFlag(character.unicodeScalars)
+        var lastKept: Unicode.Scalar?
         for scalar in character.unicodeScalars {
             let keep: Bool
             switch scalar.value {
             case 0xE0000...0xE007F: keep = isTagFlag
             case 0x202A...0x202E, 0x2066...0x2069, 0x200B, 0x2060, 0xFEFF: keep = false
             case 0xFE00...0xFE0F, 0xE0100...0xE01EF:
-                keep = previous.map { !isVariationSelector($0) } ?? false
+                keep = lastKept.map { !isVariationSelector($0) } ?? false
             default: keep = true
             }
             body(scalar, keep)
-            previous = scalar
+            if keep {
+                lastKept = scalar
+            }
         }
+    }
+
+    /// True only for a well-formed UTS #51 subdivision flag tag sequence: U+1F3F4 followed by 2–6
+    /// lowercase ASCII tag letters/digits (e.g. `gbeng`, `gbsct`, `gbwls`, `usca`) and terminated by
+    /// a single U+E007F with nothing trailing. Rejects arbitrary tag payloads prefixed with U+1F3F4.
+    private static func isValidTagFlag(_ scalars: Character.UnicodeScalarView) -> Bool {
+        var iterator = scalars.makeIterator()
+        guard iterator.next()?.value == 0x1F3F4 else { return false }
+        var tagCount = 0
+        var terminated = false
+        while let scalar = iterator.next() {
+            if terminated { return false }
+            switch scalar.value {
+            case 0xE0030...0xE0039, 0xE0061...0xE007A:
+                tagCount += 1
+                if tagCount > 6 { return false }
+            case 0xE007F:
+                terminated = true
+            default:
+                return false
+            }
+        }
+        return terminated && tagCount >= 2
     }
 
     private static func isVariationSelector(_ scalar: Unicode.Scalar) -> Bool {

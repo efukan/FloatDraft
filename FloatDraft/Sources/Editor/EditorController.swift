@@ -66,6 +66,14 @@ final class EditorController: NSObject, NSTextViewDelegate {
 
     // MARK: - Editing
 
+    /// The draft text when ready to copy (not composing and not effectively blank); nil otherwise.
+    var copyableText: String? {
+        guard !textView.hasMarkedText() else { return nil }
+        let text = textView.string
+        guard !TextTransforms.isEffectivelyBlank(text) else { return nil }
+        return text
+    }
+
     /// For Copy & Clear: returns the full text and clears the editor (undoably, D7).
     /// Returns nil — and changes nothing — while an IME composition is in progress (E9)
     /// or when the draft is only whitespace, so the clipboard is never overwritten with nothing.
@@ -77,10 +85,8 @@ final class EditorController: NSObject, NSTextViewDelegate {
     /// Returns nil — and changes nothing — while an IME composition is in progress (E9)
     /// or when the draft is only whitespace.
     func takeText(clearingWithActionName actionName: String) -> String? {
-        guard !textView.hasMarkedText() else { return nil }
-        let text = textView.string
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        replaceAll(with: "", actionName: actionName)
+        guard let text = copyableText else { return nil }
+        guard replaceAll(with: "", actionName: actionName) else { return nil }
         return text
     }
 

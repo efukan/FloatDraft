@@ -25,14 +25,23 @@ struct HistorySearchField: NSViewRepresentable {
 
     func updateNSView(_ field: NSSearchField, context: Context) {
         context.coordinator.parent = self
-        if field.stringValue != text {
+        let isComposing = (field.currentEditor() as? NSTextView)?.hasMarkedText() == true
+        if !isComposing && field.stringValue != text {
             field.stringValue = text
         }
         if context.coordinator.handledFocusRequest != focusRequest {
             context.coordinator.handledFocusRequest = focusRequest
+            let requested = focusRequest
             // The sidebar was just unhidden in this pass; focus once it is in the responder chain.
-            DispatchQueue.main.async {
-                field.window?.makeFirstResponder(field)
+            DispatchQueue.main.async { [weak field, weak coordinator = context.coordinator] in
+                guard let field,
+                      let coordinator,
+                      coordinator.handledFocusRequest == requested,
+                      !field.isHiddenOrHasHiddenAncestor,
+                      let window = field.window,
+                      window.isVisible,
+                      window.isKeyWindow else { return }
+                window.makeFirstResponder(field)
             }
         }
     }
@@ -41,11 +50,10 @@ struct HistorySearchField: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSSearchFieldDelegate {
         var parent: HistorySearchField
-        var handledFocusRequest: Int
+        var handledFocusRequest = 0
 
         init(parent: HistorySearchField) {
             self.parent = parent
-            handledFocusRequest = parent.focusRequest - 1
         }
 
         func controlTextDidChange(_ notification: Notification) {

@@ -32,6 +32,8 @@ enum MainMenu {
         let menu = NSMenu(title: String(localized: "File"))
         // Handled by PanelController (the panel's delegate) through the responder chain.
         menu.addItem(item("New Draft", #selector(PanelController.newDraft(_:)), "n"))
+        // Closes regular windows (Settings, Onboarding, About); DraftPanel is non-closable so it ignores ⌘W.
+        menu.addItem(item("Close", #selector(NSWindow.performClose(_:)), "w"))
         return menu
     }
 

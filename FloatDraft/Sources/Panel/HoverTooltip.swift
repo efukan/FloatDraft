@@ -31,10 +31,8 @@ final class HoverTooltip {
         self.owner = owner
         pending = Task { [weak self] in
             try? await Task.sleep(for: Self.delay)
-            guard !Task.isCancelled else { return }
-            let anchor = anchor()
-            self?.show(text, below: anchor?.control ?? NSRect(origin: NSEvent.mouseLocation, size: .zero),
-                       within: anchor?.window)
+            guard !Task.isCancelled, let anchor = anchor() else { return }
+            self?.show(text, below: anchor.control, within: anchor.window)
         }
     }
 
@@ -135,7 +133,8 @@ private final class TooltipAnchor {
     weak var view: NSView?
 
     var screenFrames: (control: NSRect, window: NSRect)? {
-        guard let view, let window = view.window else { return nil }
+        guard let view, !view.isHiddenOrHasHiddenAncestor,
+              let window = view.window, window.isVisible else { return nil }
         return (window.convertToScreen(view.convert(view.bounds, to: nil)), window.frame)
     }
 }

@@ -77,6 +77,26 @@ struct IntegrationTests {
 
         #expect(ServicesProvider(panelController: controller).receive(from: pasteboard) != nil)
         #expect(controller.editor.textView.string == "draft")
+        #expect(!controller.panel.isVisible, "nothingToAdd must not pop open the panel")
+    }
+
+    @Test func serviceObjCEntryPointAcceptsNilErrorPointer() {
+        let controller = environment.makePanelController()
+        defer { controller.hide(restoringFocus: false) }
+        let emptyPasteboard = NSPasteboard(name: NSPasteboard.Name("FloatDraftTests.service.\(UUID().uuidString)"))
+        defer { emptyPasteboard.releaseGlobally() }
+        emptyPasteboard.clearContents()
+
+        let provider = ServicesProvider(panelController: controller)
+        // Must not crash when the requesting app passes NULL for the error out-parameter.
+        provider.editInFloatDraft(emptyPasteboard, userData: nil, error: nil)
+
+        var errorMessage: NSString?
+        withUnsafeMutablePointer(to: &errorMessage) { raw in
+            let autoPointer = AutoreleasingUnsafeMutablePointer<NSString?>(raw)
+            provider.editInFloatDraft(emptyPasteboard, userData: nil, error: autoPointer)
+        }
+        #expect(errorMessage != nil)
     }
 
     @Test func serviceIsDeclaredForPlainTextAndMatchesTheHandler() throws {
@@ -119,6 +139,8 @@ struct IntegrationTests {
         }
         #expect(controller.editor.textView.string == "line one\nline two")
         #expect(controller.panel.isVisible == false)
+        #expect(environment.makeDraftStore().load().text == "line one\nline two",
+                "background Shortcuts addition must persist immediately without waiting for autosave debounce")
         controller.editor.textView.undoManager?.undo()
         #expect(controller.editor.textView.string == "line one\n")
     }

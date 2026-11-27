@@ -17,6 +17,14 @@ QUICK=0
 
 mkdir -p "$LOGS"
 
+CLEANUP_PATHS=()
+cleanup() {
+    if [[ ${#CLEANUP_PATHS[@]} -gt 0 ]]; then
+        rm -rf "${CLEANUP_PATHS[@]}"
+    fi
+}
+trap cleanup EXIT
+
 step() { printf '\n\033[1m▶ %s\033[0m\n' "$1"; }
 pass() { printf '  \033[32m✔ %s\033[0m\n' "$1"; }
 fail() { printf '  \033[31m✘ %s\033[0m\n' "$1"; exit 1; }
@@ -93,10 +101,10 @@ pass "Services menu: Edit in FloatDraft (receives plain text only)"
 
 step "Entitlements (sandbox only)"
 ENT="$(mktemp)"
+CLEANUP_PATHS+=("$ENT")
 codesign -d --entitlements - --xml "$BIN" 2>/dev/null >"$ENT"
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.app-sandbox' "$ENT")" == "true" ]] || fail "app sandbox not enabled"
 KEYS="$(plutil -convert json -o - "$ENT" | /usr/bin/python3 -I -c 'import json,sys; print("\n".join(sorted(json.load(sys.stdin))))')"
-rm -f "$ENT"
 EXTRA="$(echo "$KEYS" | grep -v '^com.apple.security.app-sandbox$' || true)"
 [[ -z "$EXTRA" ]] || { echo "$EXTRA"; fail "unexpected entitlements"; }
 pass "only com.apple.security.app-sandbox"
@@ -105,7 +113,11 @@ step "Forbidden APIs (Accessibility / Input Monitoring / event taps)"
 FORBIDDEN_SYMBOLS='_AXIsProcessTrusted|_AXIsProcessTrustedWithOptions|_AXUIElementCreate|_CGEventTapCreate|_CGEventTapCreateForPid|_CGEventTapCreateForPSN|_CGEventPost|_CGEventPostToPid|_CGEventPostToPSN|_CGPreflightListenEventAccess|_CGRequestListenEventAccess|_CGPreflightPostEventAccess|_CGRequestPostEventAccess|_IOHIDCheckAccess|_IOHIDRequestAccess'
 HITS="$(nm -u "$BIN" 2>/dev/null | grep -E "($FORBIDDEN_SYMBOLS)\$" | sort -u || true)"
 [[ -z "$HITS" ]] || { echo "$HITS"; fail "forbidden symbols linked"; }
-pass "no forbidden symbols in binary"
+# Also catch Objective-C selectors (including in statically linked Swift packages).
+FORBIDDEN_SELECTORS='addGlobalMonitorForEventsMatchingMask:handler:'
+HITS="$(strings "$BIN" | grep -F "$FORBIDDEN_SELECTORS" | sort -u || true)"
+[[ -z "$HITS" ]] || { echo "$HITS"; fail "forbidden Objective-C selectors found in binary"; }
+pass "no forbidden symbols or ObjC selectors in binary"
 
 FORBIDDEN_SOURCE='AXIsProcessTrusted|AXUIElement|CGEvent\.tapCreate|CGEventTapCreate|CGEventPost|\.post\(tap:|CGPreflightListenEventAccess|CGRequestListenEventAccess|IOHIDRequestAccess|addGlobalMonitorForEvents'
 HITS="$(grep -rnE "$FORBIDDEN_SOURCE" FloatDraft || true)"
@@ -131,7 +143,9 @@ pass "no DEBUG-only launch hooks in Release"
 
 step "Localization (every string has a Japanese translation)"
 CATALOG="FloatDraft/Resources/Localizable.xcstrings"
-SYNCED="$(mktemp -d)/Localizable.xcstrings"
+SYNC_DIR="$(mktemp -d)"
+CLEANUP_PATHS+=("$SYNC_DIR")
+SYNCED="$SYNC_DIR/Localizable.xcstrings"
 cp "$CATALOG" "$SYNCED"
 STRINGSDATA=()
 while IFS= read -r file; do STRINGSDATA+=(--stringsdata "$file"); done < <(
@@ -178,8 +192,23 @@ step "Pasteboard is write-only (E18)"
 # (the text the user selected and sent), never the general clipboard.
 SERVICES_FILE="FloatDraft/Sources/Integrations/ServicesProvider.swift"
 [[ -f "$SERVICES_FILE" ]] || fail "$SERVICES_FILE missing (update this check if it moved)"
-PB_READS='\.(string|data|propertyList)\(forType:|\.(readObjects|canReadObject|canReadItem|availableType)\(|\.(pasteboardItems|types)\b'
-HITS="$(grep -rnE "$PB_READS" FloatDraft | grep -v "^$SERVICES_FILE:" || true)"
+HITS="$(/usr/bin/python3 -I - "$SERVICES_FILE" <<'PY'
+import pathlib, re, sys
+allowed = pathlib.Path(sys.argv[1]).resolve()
+pattern = re.compile(
+    r'\.(?:string|data|propertyList)\s*\(\s*forType:'
+    r'|\.(?:readObjects|canReadObject|canReadItem|availableType)\s*\('
+    r'|\.(?:pasteboardItems|types)\b'
+)
+for path in sorted(pathlib.Path("FloatDraft").rglob("*.swift")):
+    if path.resolve() == allowed:
+        continue
+    text = path.read_text(encoding="utf-8")
+    for m in pattern.finditer(text):
+        line = text.count("\n", 0, m.start()) + 1
+        print(f"{path}:{line}: {m.group(0).strip()}")
+PY
+)"
 [[ -z "$HITS" ]] || { echo "$HITS"; fail "programmatic pasteboard reads found"; }
 pass "no programmatic pasteboard reads outside the Services handler"
 HITS="$(grep -nE '\.general\b|NSPasteboard\(' "$SERVICES_FILE" || true)"
