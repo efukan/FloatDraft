@@ -353,12 +353,12 @@
         }
       }
     },
-    "Drafts you send with Copy & Clear appear here.": {
+    "Drafts you copy or save with New Draft appear here.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「コピーして消去」した下書きがここに表示されます。"
+            "value": "コピーした下書きや「新しい下書き」で保存した内容がここに表示されます。"
           }
         }
       }
@@ -373,12 +373,52 @@
         }
       }
     },
+    "File": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイル"
+          }
+        }
+      }
+    },
     "Finish the text you are typing in FloatDraft first.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "先に FloatDraft で入力中の文字を確定してください。"
+          }
+        }
+      }
+    },
+    "FloatDraft Settings": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FloatDraft 設定"
+          }
+        }
+      }
+    },
+    "FloatDraft is still starting. Try again in a moment.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FloatDraft を起動しています。しばらくしてからもう一度お試しください。"
+          }
+        }
+      }
+    },
+    "FloatDraft lives in the menu bar. Click its icon to open the panel; right-click for Settings.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FloatDraft はメニューバーに常駐します。アイコンをクリックするとパネルが開き、右クリックで設定などのメニューが開きます。"
           }
         }
       }
@@ -603,6 +643,26 @@
         }
       }
     },
+    "New Draft": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい下書き"
+          }
+        }
+      }
+    },
+    "New draft: save to history and start fresh (⌘N)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい下書き：入力中の内容を履歴に保存して新しく書き始める（⌘N）"
+          }
+        }
+      }
+    },
     "No History Yet": {
       "localizations": {
         "ja": {
@@ -653,6 +713,16 @@
         }
       }
     },
+    "Open FloatDraft Settings (⌘,): keyboard shortcut, launch at login, color mode, text size": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FloatDraft の設定を開きます（⌘,）：キーボードショートカット、ログイン時の起動、表示モード、文字サイズ"
+          }
+        }
+      }
+    },
     "Open Login Items": {
       "localizations": {
         "ja": {
@@ -669,16 +739,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "パネルを開く"
-          }
-        }
-      }
-    },
-    "Open FloatDraft Settings (⌘,): keyboard shortcut, launch at login, color mode, text size": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "FloatDraft の設定を開きます（⌘,）：キーボードショートカット、ログイン時の起動、表示モード、文字サイズ"
           }
         }
       }
@@ -1019,36 +1079,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "縮小"
-          }
-        }
-      }
-    },
-    "FloatDraft Settings": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "FloatDraft 設定"
-          }
-        }
-      }
-    },
-    "FloatDraft is still starting. Try again in a moment.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "FloatDraft を起動しています。しばらくしてからもう一度お試しください。"
-          }
-        }
-      }
-    },
-    "FloatDraft lives in the menu bar. Click its icon to open the panel; right-click for Settings.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "FloatDraft はメニューバーに常駐します。アイコンをクリックするとパネルが開き、右クリックで設定などのメニューが開きます。"
           }
         }
       }

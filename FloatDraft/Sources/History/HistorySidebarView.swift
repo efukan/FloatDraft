@@ -47,7 +47,7 @@ struct HistorySidebarView: View {
                     Text(history.items.isEmpty ? "No History Yet" : "No Matches")
                         .font(.system(size: 12, weight: .semibold))
                     Text(history.items.isEmpty
-                         ? "Drafts you send with Copy & Clear appear here."
+                         ? "Drafts you copy or save with New Draft appear here."
                          : "Try a different search.")
                         .font(.system(size: 11))
                         .multilineTextAlignment(.center)

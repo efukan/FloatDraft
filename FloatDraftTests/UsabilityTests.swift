@@ -64,6 +64,55 @@ struct UsabilityTests {
         #expect(controller.history.items.isEmpty)
     }
 
+    // MARK: New draft (⌘N)
+
+    @Test func newDraftSavesToHistoryClearsUndoablyAndKeepsPanelOpen() {
+        Clipboard.write("keep clipboard", to: environment.pasteboard)
+        let controller = shownController(text: "first note")
+        defer { controller.hide(restoringFocus: false) }
+        controller.history.add("copied before")
+
+        withMainMenu {
+            #expect(controller.panel.performKeyEquivalent(with: commandKey("n", in: controller.panel)))
+        }
+        #expect(controller.history.items.first?.text == "first note")
+        #expect(controller.history.lastCopiedText == "copied before", "New Draft never overwrites Re-copy")
+        #expect(environment.pasteboard.string(forType: .string) == "keep clipboard", "New Draft never touches the clipboard")
+        #expect(controller.editor.textView.string.isEmpty)
+        #expect(controller.panel.isVisible)
+        #expect(controller.panel.firstResponder === controller.editor.textView)
+        #expect(DraftStore(defaults: environment.defaults).load().text.isEmpty)
+
+        controller.editor.textView.undoManager?.undo()
+        #expect(controller.editor.textView.string == "first note")
+    }
+
+    @Test func newDraftSkipsBlankDraftAndClosesOverlay() {
+        let controller = shownController(text: "  \n\t ")
+        defer { controller.hide(restoringFocus: false) }
+        controller.setOverlay(.quickSettings)
+
+        controller.newDraft()
+        #expect(controller.history.items.isEmpty)
+        #expect(controller.editor.textView.string == "  \n\t ")
+        #expect(controller.ui.overlay == nil)
+        #expect(controller.panel.firstResponder === controller.editor.textView)
+    }
+
+    @Test func newDraftIsIgnoredWhileComposing() {
+        let controller = shownController(text: "")
+        defer { controller.hide(restoringFocus: false) }
+        controller.editor.textView.beginComposition("あたらしい")
+
+        let item = NSMenuItem(title: "New Draft", action: #selector(PanelController.newDraft(_:)), keyEquivalent: "n")
+        #expect(controller.validateMenuItem(item) == false)
+        withMainMenu {
+            _ = controller.panel.performKeyEquivalent(with: commandKey("n", in: controller.panel))
+        }
+        #expect(controller.editor.textView.hasMarkedText())
+        #expect(controller.history.items.isEmpty)
+    }
+
     // MARK: Placeholder
 
     @Test func placeholderShowsOnlyWhenEmptyAndNotComposing() {

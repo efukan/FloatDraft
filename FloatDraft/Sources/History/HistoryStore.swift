@@ -64,10 +64,15 @@ final class HistoryStore {
         pinnedItems.filter { matches($0, query: query) } + recentItems.filter { matches($0, query: query) }
     }
 
-    /// Records a Copy & Clear. An identical unpinned entry moves to the top instead of duplicating;
+    /// Records a draft in history. An identical unpinned entry moves to the top instead of duplicating;
     /// an identical pinned entry stays where it is.
-    func add(_ text: String) {
-        lastCopiedText = text
+    ///
+    /// - Parameter recordAsLastCopied: true for Copy & Clear / Copy Only, updating Re-copy;
+    ///   false for New Draft (⌘N), which saves to history without touching the clipboard or Re-copy.
+    func add(_ text: String, recordAsLastCopied: Bool = true) {
+        if recordAsLastCopied {
+            lastCopiedText = text
+        }
         if !items.contains(where: { $0.isPinned && $0.text == text }) {
             items.removeAll { !$0.isPinned && $0.text == text }
             items.insert(HistoryItem(id: UUID(), text: text, copiedAt: now(), isPinned: false), at: 0)

@@ -25,6 +25,7 @@ struct PanelActions {
     var format: (FormatCommand) -> Void = { _ in }
     var toggleOverlay: (PanelOverlay) -> Void = { _ in }
     var closeOverlay: () -> Void = {}
+    var newDraft: () -> Void = {}
     var toggleHistory: () -> Void = {}
     var restore: (HistoryItem) -> Void = { _ in }
     var insert: (HistoryItem) -> Void = { _ in }

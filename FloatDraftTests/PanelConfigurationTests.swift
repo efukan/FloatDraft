@@ -80,6 +80,7 @@ struct PanelConfigurationTests {
         func key(_ action: Selector) -> String? { items.first { $0.action == action }?.keyEquivalent }
         #expect(key(#selector(DraftTextView.toggleQuote(_:))) == ">")
         #expect(key(#selector(DraftTextView.wrapInCodeBlock(_:))) == "K")
+        #expect(key(#selector(PanelController.newDraft(_:))) == "n")
         #expect(key(#selector(PanelController.toggleHistory(_:))) == "y")
         #expect(key(#selector(AppDelegate.showSettings(_:))) == ",")
     }

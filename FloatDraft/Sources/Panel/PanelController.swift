@@ -256,8 +256,16 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
         moveProgrammatically(to: frame)
     }
 
+    private var isComposing: Bool {
+        if editor.textView.hasMarkedText() { return true }
+        if let textView = panel.firstResponder as? NSTextView, textView.hasMarkedText() { return true }
+        return false
+    }
+
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
+        case #selector(newDraft(_:)):
+            return !isComposing
         case #selector(toggleHistory(_:)):
             return !editor.textView.hasMarkedText()
         case #selector(insertPinnedItem(_:)):
@@ -269,6 +277,19 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
     }
 
     // MARK: - Editor commands
+
+    /// ⌘N or the header's New Draft button: saves the current draft to history (without touching the
+    /// clipboard or Re-copy), clears the editor (undoably), and keeps the panel open and focused on
+    /// the editor. Does nothing while composing (E9).
+    @objc func newDraft(_ sender: Any? = nil) {
+        guard !isComposing else { return }
+        if let text = editor.takeText(clearingWithActionName: String(localized: "New Draft")) {
+            history.add(text, recordAsLastCopied: false)
+            editor.saveDraft()
+        }
+        setOverlay(nil)
+        focusEditor()
+    }
 
     /// ⌘Return or the Copy & Clear button: copy the draft, record it in history, clear it (undoably),
     /// hide, and return focus. Does nothing while composing or when the draft is blank.
@@ -483,6 +504,7 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
             },
             toggleOverlay: { [weak self] in self?.toggleOverlay($0) },
             closeOverlay: { [weak self] in self?.setOverlay(nil) },
+            newDraft: { [weak self] in self?.newDraft(nil) },
             toggleHistory: { [weak self] in self?.toggleHistory(nil) },
             restore: { [weak self] in self?.restore($0) },
             insert: { [weak self] in self?.insert($0) },

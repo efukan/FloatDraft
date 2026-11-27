@@ -63,6 +63,13 @@ struct PanelHeader: View {
                 .frame(width: 1, height: 18)
                 .padding(.horizontal, 4)
 
+            HeaderButton(
+                systemImage: "square.and.pencil",
+                help: "New draft: save to history and start fresh (⌘N)",
+                palette: palette
+            ) {
+                actions.newDraft()
+            }
             HeaderButton(systemImage: "clock.arrow.circlepath", help: "History (⌘Y)", palette: palette,
                          isActive: preferences.showsHistorySidebar) {
                 actions.toggleHistory()

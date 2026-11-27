@@ -9,6 +9,7 @@ enum MainMenu {
     static func make() -> NSMenu {
         let mainMenu = NSMenu()
         mainMenu.addItem(submenuItem(appMenu()))
+        mainMenu.addItem(submenuItem(fileMenu()))
         mainMenu.addItem(submenuItem(editMenu()))
         mainMenu.addItem(submenuItem(formatMenu()))
         mainMenu.addItem(submenuItem(viewMenu()))
@@ -24,6 +25,13 @@ enum MainMenu {
         menu.addItem(item("Settings…", #selector(AppDelegate.showSettings(_:)), ","))
         // Deliberately no ⌘Q here: pressing it while the panel has focus must not quit FloatDraft.
         // Quit lives in the status item menu.
+        return menu
+    }
+
+    private static func fileMenu() -> NSMenu {
+        let menu = NSMenu(title: String(localized: "File"))
+        // Handled by PanelController (the panel's delegate) through the responder chain.
+        menu.addItem(item("New Draft", #selector(PanelController.newDraft(_:)), "n"))
         return menu
     }
 

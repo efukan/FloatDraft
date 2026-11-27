@@ -13,6 +13,15 @@ struct HistoryStoreTests {
         #expect(history.lastCopiedText == "second")
     }
 
+    @Test func addingWithoutRecordingLastCopiedKeepsReCopy() {
+        let history = environment.makeHistory()
+        history.add("copied")
+        history.add("stashed draft", recordAsLastCopied: false)
+        #expect(history.items.map(\.text) == ["stashed draft", "copied"])
+        #expect(history.lastCopiedText == "copied")
+        #expect(environment.makeHistory().lastCopiedText == "copied")
+    }
+
     @Test func duplicateMovesToTopInsteadOfRepeating() {
         let history = environment.makeHistory()
         history.add("a")
