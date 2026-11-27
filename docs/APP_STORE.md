@@ -1,6 +1,6 @@
 # FloatDraft — App Store Connect 入力内容
 
-App Store Connect に入力する内容をまとめる。提出の手順は [RELEASING.md](RELEASING.md) にある。1.0.0 はこの内容をもとに公開済み。§3 は 1.0.1 用に更新してある。
+App Store Connect に入力する内容をまとめる。提出の手順は [RELEASING.md](RELEASING.md) にある。1.0.0 はこの内容をもとに公開済み。§3 は 1.1.0 用に更新してある。
 
 ---
 
@@ -74,6 +74,7 @@ FloatDraft は、ショートカット一つでマウスポインタのそばに
 ■ 履歴と定型文
 ・コピーした下書きを最新 30 件まで保存。検索・ピン留め・復元ができます
 ・ピン留めした文は ⌘1〜⌘9 でカーソル位置に挿入できます
+・⌘N で入力中の下書きを履歴に保存して新しく書き始められます
 ・⌥⌘Return なら、消さずにコピー。同じ文を何か所にも送るときに便利です
 ・直前のテキストをワンクリックで再コピー
 
@@ -125,6 +126,7 @@ SPOT INVISIBLE CHARACTERS
 HISTORY AND SNIPPETS
 • Keeps your last 30 copied drafts, with search, pinning and one-click restore
 • Insert pinned text at the cursor with ⌘1–⌘9
+• Press ⌘N to save the current draft to History and start fresh
 • ⌥⌘Return copies without clearing, for sending the same text to several places
 • Re-copy the last text with one click
 
@@ -154,20 +156,24 @@ Lives in the menu bar, not the Dock. Optional launch at login.
 - en: `No more half-written messages sent by a Return meant for a new line or for confirming Japanese input. Write first, then send.`
 
 ### リリースノート（このバージョンの新機能）
-1.0.1:
+1.1.0:
 ```
+・新しい下書き（⌘N / ヘッダーのボタン）を追加しました。コピーせずに今の下書きを履歴へ保存して新しく書き始められます
+・アプリのアイコンを新しくしました
 ・ピン留めを外した古い項目が、そのまま履歴から消えてしまうことがある問題を修正しました
 ・履歴ファイルを読み込めなかったときに、次のコピーで以前の履歴が上書きされないようにしました
 ・他のアプリから貼り付けた文で、改行の種類によって「空白を整理」が効かなかったり、引用やコードブロックの形が崩れたりする問題を修正しました
 ・メニューバーから再コピーしたときの完了表示が、画面の外や隅に出ることがある問題を修正しました
-・アプリのアイコンを新しくしました
+・日本語変換中のショートカット保護、見えない文字の検出精度、下書き保存やフォーカス復帰の安定性を改善しました
 ```
 ```
+• Added New Draft (⌘N or header button) to save the current draft to History and start fresh without touching the clipboard
+• New app icon
 • Fixed an issue where an old item could disappear from history when you unpinned it
 • If the history file can't be read, the next copy no longer overwrites your earlier history
 • Fixed Tidy Whitespace, quotes and code blocks with some line break types in text pasted from other apps
 • Fixed the confirmation after Re-copy from the menu bar sometimes appearing off screen or in a corner
-• New app icon
+• Improved input-method protection during composition, invisible character detection, draft persistence and focus handling
 ```
 
 ---

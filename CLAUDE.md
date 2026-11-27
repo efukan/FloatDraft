@@ -13,7 +13,7 @@ macOS メニューバー常駐型の下書きポップアップ。IME の確定 
 - 仕様の解釈に迷ったら実装前に確認する。SPEC の §0 を変える判断は必ずユーザーの承認を得る
 - `TEAM_ID=<ID> scripts/archive.sh` は Apple のサーバーと通信するので、実行前にユーザーに確認する
 
-現状: M1〜M5 と追加機能は実装済み（[SPEC §4](docs/SPEC.md)）。1.0.0 を Mac App Store で公開済み。`project.yml` の現行は 1.0.1（ビルド 3）。
+現状: M1〜M5 と追加機能は実装済み（[SPEC §4](docs/SPEC.md)）。1.0.0 を Mac App Store で公開済み。`project.yml` の現行は 1.1.0（ビルド 4）。
 
 提出用のアーカイブは Xcode の Archives フォルダに置く（`build/` に置かない。詳細は [RELEASING](docs/RELEASING.md)）。配布したビルドのアーカイブは消さない。
 
