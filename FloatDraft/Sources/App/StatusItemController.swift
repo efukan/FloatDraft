@@ -85,8 +85,10 @@ final class StatusItemController: NSObject, NSMenuItemValidation {
             let isCurrent = menuItem.representedObject as? String == panelController.preferences.positionMode.rawValue
             menuItem.state = isCurrent ? .on : .off
             return true
+        case #selector(showHistory(_:)):
+            return !panelController.isComposing
         case #selector(reCopyLast(_:)):
-            return panelController.history.lastCopiedText != nil
+            return panelController.history.lastCopiedText != nil && !panelController.isComposing
         default:
             return true
         }

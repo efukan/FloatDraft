@@ -9,12 +9,20 @@ struct DraftPersistenceTests {
         #expect(environment.makeDraftStore().load() == .empty)
     }
 
-    @Test func snapshotRoundTrips() {
+    @Test func snapshotRoundTrips() throws {
+        let directory = environment.draftURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory,
+                                                withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o755])
         let store = environment.makeDraftStore()
         let snapshot = DraftSnapshot(text: "下書き 🍣\nline 2", selection: NSRange(location: 4, length: 2))
         store.save(snapshot)
         #expect(environment.makeDraftStore().load() == snapshot)
         #expect(FileManager.default.fileExists(atPath: environment.draftURL.path(percentEncoded: false)))
+        let dirMode = try FileManager.default.attributesOfItem(atPath: directory.path(percentEncoded: false))[.posixPermissions] as? Int
+        let fileMode = try FileManager.default.attributesOfItem(atPath: environment.draftURL.path(percentEncoded: false))[.posixPermissions] as? Int
+        #expect(dirMode == 0o700)
+        #expect(fileMode == 0o600)
     }
 
     @Test func migratesLegacyUserDefaultsDraftOnceAndClearsLegacyKeys() {

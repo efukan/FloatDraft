@@ -242,6 +242,7 @@ private struct HeaderButton: View {
     let palette: PanelPalette
     var isActive = false
     let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
 
     var body: some View {
@@ -255,6 +256,7 @@ private struct HeaderButton: View {
         }
         .buttonStyle(.plain)
         .focusable(false)
+        .opacity(isEnabled ? 1 : 0.35)
         .hoverTooltip(help)
         // Icon-only: VoiceOver reads the same text as the tooltip.
         .accessibilityLabel(Text(help))
@@ -266,6 +268,6 @@ private struct HeaderButton: View {
         if isActive {
             return Color(nsColor: palette.headerActiveBackground)
         }
-        return isHovered ? Color(nsColor: palette.headerIcon).opacity(0.14) : .clear
+        return (isEnabled && isHovered) ? Color(nsColor: palette.headerIcon).opacity(0.14) : .clear
     }
 }

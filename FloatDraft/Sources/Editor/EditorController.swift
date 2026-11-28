@@ -74,6 +74,12 @@ final class EditorController: NSObject, NSTextViewDelegate {
         return text
     }
 
+    /// Clears the editor as one undoable "Clear" step after Copy & Clear writes to the clipboard.
+    @discardableResult
+    func clearForCopy() -> Bool {
+        replaceAll(with: "", actionName: String(localized: "Clear"))
+    }
+
     /// For Copy & Clear: returns the full text and clears the editor (undoably, D7).
     /// Returns nil — and changes nothing — while an IME composition is in progress (E9)
     /// or when the draft is only whitespace, so the clipboard is never overwritten with nothing.
@@ -104,7 +110,7 @@ final class EditorController: NSObject, NSTextViewDelegate {
     @discardableResult
     func insertAtCursor(_ text: String, actionName: String) -> Bool {
         guard !textView.hasMarkedText() else { return false }
-        let selection = textView.selectedRange()
+        let selection = TextTransforms.clampedInsertionRange(textView.selectedRange(), in: textView.string)
         let caret = NSRange(location: selection.location + (text as NSString).length, length: 0)
         return textView.apply(TextEdit(range: selection, replacement: text, selectionAfter: caret), actionName: actionName)
     }

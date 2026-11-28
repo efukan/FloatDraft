@@ -67,10 +67,26 @@ enum TextTransforms {
     }
 
     /// True when the string has no visible non-whitespace content (whitespace, newlines, or invisible characters only).
+    /// Stops at the first visible non-whitespace scalar, so non-blank drafts are O(1) regardless of length.
     static func isEffectivelyBlank(_ text: String) -> Bool {
-        InvisibleCharacters.removing(from: text)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .isEmpty
+        let blankScalars = CharacterSet.whitespacesAndNewlines
+        for character in text {
+            if InvisibleCharacters.containsKeptScalar(in: character, where: { !blankScalars.contains($0) }) {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Clamps `selection` to a valid UTF-16 range inside `text`. `NSNotFound` falls back to the end of `text`.
+    static func clampedInsertionRange(_ selection: NSRange, in text: String) -> NSRange {
+        let textLength = (text as NSString).length
+        guard selection.location != NSNotFound else {
+            return NSRange(location: textLength, length: 0)
+        }
+        let location = min(max(selection.location, 0), textLength)
+        let length = min(max(selection.length, 0), textLength - location)
+        return NSRange(location: location, length: length)
     }
 
     /// Text sent from another app (Services menu, Shortcuts). A blank draft is replaced; otherwise the text
@@ -148,11 +164,27 @@ enum TextTransforms {
 /// which can carry hidden data, keeps only its first.
 enum InvisibleCharacters {
     static func count(in text: String) -> Int {
-        var count = 0
+        var total = 0
         for character in text {
-            forEachScalar(of: character) { if !$1 { count += 1 } }
+            total += count(in: character)
         }
+        return total
+    }
+
+    static func count(in character: Character) -> Int {
+        var count = 0
+        forEachScalar(of: character) { if !$1 { count += 1 } }
         return count
+    }
+
+    static func containsKeptScalar(in character: Character, where predicate: (Unicode.Scalar) -> Bool) -> Bool {
+        var matched = false
+        forEachScalar(of: character) { scalar, keep in
+            if !matched && keep && predicate(scalar) {
+                matched = true
+            }
+        }
+        return matched
     }
 
     static func removing(from text: String) -> String {
@@ -229,6 +261,7 @@ struct TextStatistics: Equatable {
         var characters = 0
         var nonWhitespace = 0
         var newlines = 0
+        var invisible = 0
         for character in text {
             characters += 1
             if character.isNewline {
@@ -236,10 +269,11 @@ struct TextStatistics: Equatable {
             } else if !character.isWhitespace {
                 nonWhitespace += 1
             }
+            invisible += InvisibleCharacters.count(in: character)
         }
         self.characters = characters
         self.nonWhitespaceCharacters = nonWhitespace
         self.lines = text.isEmpty ? 0 : newlines + 1
-        self.invisibleCharacters = InvisibleCharacters.count(in: text)
+        self.invisibleCharacters = invisible
     }
 }

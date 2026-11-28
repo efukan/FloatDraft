@@ -150,10 +150,13 @@ final class HistoryStore {
 
     private func save() {
         let contents = Contents(items: items, lastCopiedText: lastCopiedText)
+        let directory = fileURL.deletingLastPathComponent()
         do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
+            try FileManager.default.createDirectory(at: directory,
                                                     withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700],
+                                                   ofItemAtPath: directory.path(percentEncoded: false))
             try JSONEncoder().encode(contents).write(to: fileURL, options: .atomic)
             try? FileManager.default.setAttributes([.posixPermissions: 0o600],
                                                    ofItemAtPath: fileURL.path(percentEncoded: false))

@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var statusItemController: StatusItemController?
     private var settingsWindow: HostedWindowController?
     private var onboardingWindow: HostedWindowController?
+    private var isClosingOnboardingForTryIt = false
 
     /// Hosted unit tests launch the app too; keep first-run UI out of their way.
     private var isRunningTests: Bool {
@@ -125,15 +126,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 title: String(localized: "Welcome to FloatDraft"),
                 rootView: OnboardingView(
                     tryIt: { [weak self] in
-                        self?.onboardingWindow?.close()
-                        self?.panelController.show()
+                        guard let self else { return }
+                        // Skip appWindowDidClose so closing Onboarding does not asynchronously reactivate
+                        // the previous app (which would make the newly opened panel resign key and auto-hide)
+                        // or restore a stale overlay right before showEditor().
+                        self.isClosingOnboardingForTryIt = true
+                        self.onboardingWindow?.close()
+                        self.isClosingOnboardingForTryIt = false
+                        self.panelController.showEditor()
                     },
                     openSettings: { [weak self] in self?.showSettings(nil) }
                 ),
                 onClose: { [weak self] in
                     UserDefaults.standard.set(true, forKey: Self.onboardingCompletedKey)
-                    self?.panelController.appWindowDidClose(
-                        hasOtherVisibleAppWindows: self?.settingsWindow?.isVisible == true
+                    guard let self, !self.isClosingOnboardingForTryIt else { return }
+                    self.panelController.appWindowDidClose(
+                        hasOtherVisibleAppWindows: self.settingsWindow?.isVisible == true
                     )
                 }
             )

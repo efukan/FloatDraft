@@ -176,6 +176,23 @@ struct TextTransformsTests {
         #expect(TextTransforms.lineRange(in: text, selection: NSRange(location: 10, length: 999))
             == NSRange(location: 9, length: 8))
     }
+
+    @Test func clampedInsertionRangeHandlesNotFoundAndOutOfBounds() {
+        #expect(TextTransforms.clampedInsertionRange(NSRange(location: NSNotFound, length: 0), in: "abc")
+            == NSRange(location: 3, length: 0))
+        #expect(TextTransforms.clampedInsertionRange(NSRange(location: 99, length: 5), in: "abc")
+            == NSRange(location: 3, length: 0))
+        #expect(TextTransforms.clampedInsertionRange(NSRange(location: 1, length: 99), in: "abc")
+            == NSRange(location: 1, length: 2))
+    }
+
+    @Test func isEffectivelyBlankHandlesWhitespaceCombinedWithInvisibleTags() {
+        // Space + tag forms a single grapheme cluster whose `Character.isWhitespace` is false,
+        // yet it has no visible non-whitespace scalar.
+        #expect(TextTransforms.isEffectivelyBlank(" \u{E0041}\n\u{200B}"))
+        #expect(!TextTransforms.isEffectivelyBlank("a\u{E0041}"))
+        #expect(!TextTransforms.isEffectivelyBlank("\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"))
+    }
 }
 
 struct InvisibleCharactersTests {

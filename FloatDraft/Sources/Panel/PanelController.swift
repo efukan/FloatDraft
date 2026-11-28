@@ -12,6 +12,7 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
     var openSettingsWindow: () -> Void = {}
 
     private let pasteboard: NSPasteboard
+    nonisolated private let workspaceNotifications: NotificationCenter
     let copyToast = CopyToast()
     private(set) lazy var panel: DraftPanel = makePanel()
 
@@ -47,21 +48,26 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
         self.editor = editor
         self.history = history
         self.pasteboard = pasteboard
+        self.workspaceNotifications = NSWorkspace.shared.notificationCenter
         super.init()
         editor.textView.commandDelegate = self
-        NSWorkspace.shared.notificationCenter.addObserver(
+        workspaceNotifications.addObserver(
             self,
             selector: #selector(applicationDidActivate(_:)),
             name: NSWorkspace.didActivateApplicationNotification,
             object: nil
         )
-        NSWorkspace.shared.notificationCenter.addObserver(
+        workspaceNotifications.addObserver(
             self,
             selector: #selector(activeSpaceDidChange(_:)),
             name: NSWorkspace.activeSpaceDidChangeNotification,
             object: nil
         )
         rememberIfExternal(NSWorkspace.shared.frontmostApplication)
+    }
+
+    deinit {
+        workspaceNotifications.removeObserver(self)
     }
 
     // MARK: - Showing and hiding
@@ -271,8 +277,14 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
         let visible = preferences.showsHistorySidebar
         let width = PanelPreferences.historySidebarWidth
         historySidebarHost?.isHidden = !visible
-        editorToContainerTrailing?.isActive = !visible
-        editorToSidebarTrailing?.isActive = visible
+        // Deactivate the outgoing constraint before activating the incoming one so both are never active at once.
+        if visible {
+            editorToContainerTrailing?.isActive = false
+            editorToSidebarTrailing?.isActive = true
+        } else {
+            editorToSidebarTrailing?.isActive = false
+            editorToContainerTrailing?.isActive = true
+        }
         themeBackground?.sidebarWidth = visible ? width : 0
         panel.contentMinSize = NSSize(width: DraftPanel.minimumContentSize.width + (visible ? width : 0),
                                       height: DraftPanel.minimumContentSize.height)
@@ -329,7 +341,7 @@ final class PanelController: NSObject, NSWindowDelegate, NSMenuItemValidation, D
     func copyAndClear() {
         guard !isComposing, let text = editor.copyableText else { return }
         guard Clipboard.write(text, to: pasteboard) else { return }
-        guard editor.takeTextForCopy() != nil else { return }
+        guard editor.clearForCopy() else { return }
         history.add(text)
         finishCopy()
     }

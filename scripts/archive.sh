@@ -15,6 +15,14 @@ cd "$(dirname "$0")/.."
 
 mkdir -p build/logs
 
+CLEANUP_PATHS=()
+cleanup() {
+    if [[ ${#CLEANUP_PATHS[@]} -gt 0 ]]; then
+        rm -rf "${CLEANUP_PATHS[@]}"
+    fi
+}
+trap cleanup EXIT
+
 verify_archive() {
     local app="$1/Products/Applications/FloatDraft.app"
     local bin="$app/Contents/MacOS/FloatDraft"
@@ -26,10 +34,12 @@ verify_archive() {
     [[ -z "$signed_bundles" ]] || { echo "signed resource bundle found in archive: $signed_bundles"; exit 1; }
     local ent
     ent="$(mktemp)"
+    CLEANUP_PATHS+=("$ent")
     codesign -d --entitlements - --xml "$bin" 2>/dev/null >"$ent"
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.app-sandbox' "$ent")" == "true" ]] \
+        || { echo "app sandbox entitlement missing or false in archive"; exit 1; }
     local extra
     extra="$(plutil -convert json -o - "$ent" | /usr/bin/python3 -I -c 'import json,sys; print("\n".join(sorted(json.load(sys.stdin))))' | grep -v '^com.apple.security.app-sandbox$' || true)"
-    rm -f "$ent"
     [[ -z "$extra" ]] || { echo "unexpected entitlements in archive:"; echo "$extra"; exit 1; }
 }
 
