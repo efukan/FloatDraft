@@ -11,9 +11,9 @@ macOS メニューバー常駐型の下書きポップアップ。IME の確定 
 ## 進め方（ユーザーとの合意）
 - 変更ごとに `scripts/verify.sh` が全項目パスしたら結果を報告して**ユーザーの確認を待つ**。次の作業に勝手に進まない
 - 仕様の解釈に迷ったら実装前に確認する。SPEC の §0 を変える判断は必ずユーザーの承認を得る
-- `TEAM_ID=<ID> scripts/archive.sh` は Apple のサーバーと通信するので、実行前にユーザーに確認する
+- `scripts/release.sh`、`scripts/archive.sh`（`--local` 以外）、`swift scripts/asc.swift`（`check` 以外）は Apple のサーバーと通信するので、実行前にユーザーに確認する。`asc.swift submit` と `screenshots` は人が確認して答える前提なので、Claude からは実行しない
 
-現状: M1〜M5 と追加機能は実装済み（[SPEC §4](docs/SPEC.md)）。1.0.0 を Mac App Store で公開済み。`project.yml` の現行は 1.1.0（ビルド 4）。
+現状: M1〜M5 と追加機能は実装済み（[SPEC §4](docs/SPEC.md)）。Mac App Store で公開中。現行のバージョンとビルド番号は `project.yml` を見る（配布したビルドには git タグ `v<版>-build<ビルド>`）。
 
 提出用のアーカイブは Xcode の Archives フォルダに置く（`build/` に置かない。詳細は [RELEASING](docs/RELEASING.md)）。配布したビルドのアーカイブは消さない。
 
@@ -23,6 +23,9 @@ xcodegen generate             # project.yml を変えたら必ず実行（.xcode
 scripts/verify.sh --quick     # 開発中: 生成、Debug ビルド、テスト
 scripts/verify.sh             # 完了条件: 全項目（内容は docs/TESTING.md）
 scripts/sync-strings.sh       # UI 文字列を追加・変更したら実行し、増えたキーに日本語訳を付ける
+scripts/bump-version.sh 1.2.0 # バージョンを上げる（--build でビルド番号だけ）。オフライン
+swift scripts/asc.swift check # APP_STORE.md の文面がこの版で提出できるか確かめる。オフライン
+scripts/release.sh            # 検証、Archive、アップロード、タグ、App Store Connect の準備（Apple と通信。手順は RELEASING）
 open build/DerivedData/Build/Products/Debug/FloatDraft.app   # 手動確認
 ```
 ビルドログは `build/logs/`、DerivedData は `build/DerivedData`。
@@ -44,7 +47,7 @@ FloatDraft/Support/          # Info.plist と entitlements
 FloatDraft/Resources/        # アイコン（AppIcon.icon は make-app-icon.swift の生成物）、翻訳、PrivacyInfo、
                              # Credits.rtf（「FloatDraft について」に出るライセンス表記）
 FloatDraftTests/             # Swift Testing（アプリをホストにして実行）
-scripts/                     # verify.sh（検証ゲート）、archive.sh など
+scripts/                     # verify.sh（検証ゲート）、release.sh・archive.sh・asc.swift・bump-version.sh（リリース）など
 ```
 
 ## 絶対に守るルール

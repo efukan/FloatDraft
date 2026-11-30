@@ -1,6 +1,6 @@
 # FloatDraft — App Store Connect 入力内容
 
-App Store Connect に入力する内容をまとめる。提出の手順は [RELEASING.md](RELEASING.md) にある。1.0.0 はこの内容をもとに公開済み。§3 は 1.1.0 用に更新してある。
+App Store Connect に入力する内容をまとめる。提出の手順は [RELEASING.md](RELEASING.md) にある。§3〜§5 の文面は `scripts/release.sh`（`swift scripts/asc.swift prepare`）がそのまま App Store Connect に入れるので、見出しと ``` の区切りの形を変えない。リリースノートは「<版>:」の行のあとに日本語と英語の ``` を 1 つずつ置く（`scripts/bump-version.sh` が雛形を入れる）。
 
 ---
 

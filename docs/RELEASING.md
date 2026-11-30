@@ -4,26 +4,61 @@ App Store Connect に入力する内容は [APP_STORE.md](APP_STORE.md) にあ�
 
 ## アップデートの手順
 
-`<TEAM_ID>` は Apple Developer のチーム ID。
+ふだんは次の 4 段で済む。Apple と通信するのは 3 と 4 だけ。
 
-1. **バージョンを上げる**: `project.yml` の `MARKETING_VERSION`（表示バージョン）と `CURRENT_PROJECT_VERSION`（ビルド番号）を変えて、`xcodegen generate` を実行する。ビルド番号はアップロードのたびに上げる
-2. **文面を直す**: [APP_STORE.md](APP_STORE.md) のリリースノートを書き換える。機能が変わったら説明文と審査メモも直す。保存するもの、権限、連携の機能が変わったら、先に efukan-pages の `privacy.html` を直してから [PRIVACY_POLICY.md](PRIVACY_POLICY.md) を合わせる
-3. **Archive と書き出し**
+1. **バージョンを上げる**（オフライン）
    ```bash
-   scripts/verify.sh
-   TEAM_ID=<TEAM_ID> scripts/archive.sh
+   scripts/bump-version.sh 1.2.0      # 表示バージョンを 1.2.0 に、ビルド番号を +1。xcodegen も実行する
    ```
-   アーカイブは Xcode の Archives フォルダに、書き出した `FloatDraft.pkg` は `build/export` にできる。Apple のサーバーと通信せずに Archive できるかだけを確かめるなら、アドホック署名の `scripts/archive.sh --local` を使う（`build/local-archive` に作り、提出用のアーカイブと `build/export` には触れない）
-4. **アップロード**: Transporter に .pkg をドラッグする。または Xcode › Window › Organizer から
-5. **スクリーンショット**: 見た目が変わったら撮り直す（下の「スクリーンショット」）
-6. **App Store Connect で入力**: 新しいバージョンを追加し、[APP_STORE.md](APP_STORE.md) の内容とビルドを設定する
-7. 審査に提出
+   `docs/APP_STORE.md` のリリースノートが 1.2.0 用の雛形（TODO）に置き換わる（前の版の文面は git に残る）。同じ版でビルドだけ作り直すとき（バイナリの却下など）は `scripts/bump-version.sh --build`
+2. **文面を書いてコミットする**: [APP_STORE.md](APP_STORE.md) の TODO をリリースノートに書き換える。機能が変わったら説明文と審査メモも直す。保存するもの、権限、連携の機能が変わったら、先に efukan-pages の `privacy.html` を直してから [PRIVACY_POLICY.md](PRIVACY_POLICY.md) を合わせる。`swift scripts/asc.swift check` で字数、TODO の残り、他社名を確かめられる。見た目が変わったらスクリーンショットも撮り直す（下の「スクリーンショット」）。最後にすべてコミットする
+3. **リリースする**
+   ```bash
+   scripts/release.sh
+   ```
+   次を順に行い、どこかで失敗したらそこで止まる。
+   - 事前チェック: 作業ツリーがきれいか、ビルド番号が前回のアーカイブより大きいか、APP_STORE.md にこの版の文面がそろっているか（`asc.swift check`）、App Store Connect にこのビルド番号がまだないか（API キーがあるとき）
+   - `scripts/verify.sh`（全項目）
+   - `scripts/archive.sh --upload`: Xcode の Archives フォルダに Archive し、App Store Connect へ直接アップロードする（Transporter は不要）
+   - git タグ `v<版>-build<ビルド>` を付ける（ローカルだけ。公開は `git push origin <タグ>`）
+   - API キーがあれば `asc.swift prepare`: ビルドの処理完了を待ち（通常 5〜30 分）、App Store のバージョンを作り、日英の説明文・キーワード・プロモーションテキスト・リリースノート・審査メモを APP_STORE.md から入れて、ビルドを選ぶ。API キーがなければ、ここから先の手作業を表示して終わる
+4. **確認して審査に出す**: 表示される App Store Connect のページで内容を確かめる。スクリーンショットを差し替えるなら `swift scripts/asc.swift screenshots`。問題なければ
+   ```bash
+   swift scripts/asc.swift submit     # 確認のあと審査に提出する
+   ```
+   3 と 4 は `scripts/release.sh --submit` でまとめて行える（提出の前に確認を求める）
+
+途中で止まったとき:
+- **Archive はできたがアップロードに失敗した**: `scripts/archive.sh --upload-existing` で再アップロードし、`scripts/release.sh --after-upload` で続きを行う
+- **ビルドの処理を待ちきれなかった**（90 分で打ち切る。`ASC_WAIT_MINUTES` で変えられる）: あとで `swift scripts/asc.swift prepare` を実行し直す
+- **状態を見る**: `swift scripts/asc.swift status`（バージョンの状態と最近のビルド）
+
+### 初回だけの準備
+
+設定は `~/.config/floatdraft/release.env`（リポジトリの外）に置く。雛形は [scripts/release.env.example](../scripts/release.env.example)。環境変数を使えばそちらが優先される。
+
+1. **Xcode に Apple ID でサインインしておく**（Xcode › Settings › Apple Accounts）。Archive の署名とアップロードはこのアカウントで行う
+2. **TEAM_ID**: Apple Developer のチーム ID（developer.apple.com › Account › メンバーシップの詳細）
+3. **App Store Connect API キー**（任意。あると 3 の後半と 4 が自動になる）
+   1. App Store Connect › ユーザとアクセス › 統合 › App Store Connect API › チームキー で「+」を押し、アクセスを **App Manager** にしてキーを作る
+   2. `.p8` をダウンロードする（**1 回しかダウンロードできない**）。`~/.appstoreconnect/private_keys/` に置く（`AuthKey_<キー ID>.p8` のまま）。リポジトリには置かない
+   3. ページに出る「キー ID」と、表の上の「Issuer ID」を `release.env` の `ASC_KEY_ID` と `ASC_ISSUER_ID` に入れる
+   4. `swift scripts/asc.swift status` で、FloatDraft のバージョン一覧が出れば設定できている
+
+### 手作業でする場合
+
+スクリプトを使わない場合や、一部だけ行う場合。
+
+1. `project.yml` の `MARKETING_VERSION`（表示バージョン）と `CURRENT_PROJECT_VERSION`（ビルド番号）を変えて `xcodegen generate`。ビルド番号はアップロードのたびに上げる
+2. `scripts/verify.sh` のあと `scripts/archive.sh`（`build/export/FloatDraft.pkg` を書き出す）。Transporter に .pkg をドラッグするか、Xcode › Window › Organizer からアップロードする。Apple のサーバーと通信せずに Archive できるかだけを確かめるなら、アドホック署名の `scripts/archive.sh --local` を使う（`build/local-archive` に作り、提出用のアーカイブと `build/export` には触れない）
+3. App Store Connect で新しいバージョンを追加し、[APP_STORE.md](APP_STORE.md) の内容とビルドを設定して、審査に提出する
 
 ## アーカイブの保管
 
 - 提出用のアーカイブは `~/Library/Developer/Xcode/Archives/<日付>/FloatDraft <版> (<ビルド>).xcarchive` に置く。Organizer に一覧で出る
 - クラッシュレポートを読むのに dSYM が要るので、**配布したビルドのアーカイブは消さない**
 - `scripts/archive.sh` は同じ版とビルド番号のアーカイブがあると、上書きせずに止まる
+- 配布したビルドには `scripts/release.sh` が git タグ `v<版>-build<ビルド>` を付ける。1.1.0 より前のものにはタグがない
 - 公開中の 1.0.0 (2) は、`2026-10-25/FloatDraft 2.xcarchive`（この命名にする前のもの）
 - `build/` の中はどれも作り直せるものとして扱い、残したいものを置かない
 

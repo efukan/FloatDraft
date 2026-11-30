@@ -215,4 +215,16 @@ HITS="$(grep -nE '\.general\b|NSPasteboard\(' "$SERVICES_FILE" || true)"
 [[ -z "$HITS" ]] || { echo "$HITS"; fail "$SERVICES_FILE may read only the pasteboard the service is given"; }
 pass "Services handler never opens the general clipboard"
 
+step "Release tooling"
+# Offline only: the scripts parse, asc.swift compiles, and docs/APP_STORE.md still has the shape asc.swift reads.
+# (Whether the texts are ready to submit — no TODO left — is checked by scripts/release.sh, not here.)
+for script in scripts/*.sh scripts/lib/*.sh; do
+    bash -n "$script" || fail "$script has a syntax error"
+done
+swiftc -typecheck scripts/asc.swift >"$LOGS/asc-typecheck.log" 2>&1 || { cat "$LOGS/asc-typecheck.log"; fail "scripts/asc.swift does not compile"; }
+swift scripts/asc.swift check >"$LOGS/asc-check.log" 2>&1 \
+    || grep -q 'still contains TODO' "$LOGS/asc-check.log" \
+    || { cat "$LOGS/asc-check.log"; fail "docs/APP_STORE.md cannot be read by scripts/asc.swift"; }
+pass "release scripts parse, asc.swift reads docs/APP_STORE.md"
+
 printf '\n\033[32mAll verification steps passed.\033[0m\n'

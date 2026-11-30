@@ -3,15 +3,28 @@
 #
 #   scripts/archive.sh --local          # ad-hoc signed archive in build/local-archive: checks that Release archives
 #                                       # cleanly (no Apple account needed). Never touches release archives or build/export.
-#   TEAM_ID=XXXXXXXXXX scripts/archive.sh
-#                                       # team-signed archive + App Store export (.pkg) via automatic signing.
-#                                       # Needs your Apple ID signed in to Xcode; may create certificates/profiles.
+#   scripts/archive.sh                  # team-signed archive + App Store export (.pkg in build/export) via automatic signing.
+#   scripts/archive.sh --upload         # team-signed archive, uploaded straight to App Store Connect.
+#   scripts/archive.sh --upload-existing
+#                                       # uploads the archive already made for the version and build in project.yml
+#                                       # (when an upload failed after archiving).
+#
+# Everything but --local talks to Apple: it needs your Apple ID signed in to Xcode (Settings › Apple Accounts), may
+# create certificates/profiles, and needs TEAM_ID (from the environment or ~/.config/floatdraft/release.env).
 #
 # Release archives keep the dSYMs needed to read crash reports, so they live in Xcode's Archives folder (shown in the
 # Organizer), one per version and build, and are never overwritten. See docs/RELEASING.md.
-# Upload the exported .pkg with Transporter or Xcode's Organizer.
+# Upload an exported .pkg with Transporter or Xcode's Organizer. scripts/release.sh runs the whole release.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/lib/release-env.sh
+load_release_env
+
+MODE="${1:-}"
+case "$MODE" in
+    ""|--local|--upload|--upload-existing) ;;
+    *) echo "usage: scripts/archive.sh [--local | --upload | --upload-existing]"; exit 1 ;;
+esac
 
 mkdir -p build/logs
 
@@ -43,7 +56,7 @@ verify_archive() {
     [[ -z "$extra" ]] || { echo "unexpected entitlements in archive:"; echo "$extra"; exit 1; }
 }
 
-if [[ "${1:-}" == "--local" ]]; then
+if [[ "$MODE" == "--local" ]]; then
     ARCHIVE="build/local-archive/FloatDraft.xcarchive"
     xcodegen generate --quiet
     rm -rf "$ARCHIVE"
@@ -55,33 +68,43 @@ if [[ "${1:-}" == "--local" ]]; then
     exit 0
 fi
 
-VERSION="$(awk '/MARKETING_VERSION:/ { print $2; exit }' project.yml)"
-BUILD="$(awk '/CURRENT_PROJECT_VERSION:/ { print $2; exit }' project.yml)"
-[[ -n "$VERSION" && -n "$BUILD" ]] || { echo "could not read the version and build number from project.yml"; exit 1; }
+read_project_version
 
 ARCHIVES_ROOT="$HOME/Library/Developer/Xcode/Archives"
 ARCHIVE_NAME="FloatDraft $VERSION ($BUILD).xcarchive"
+EXISTING=""
 for existing in "$ARCHIVES_ROOT"/*/"$ARCHIVE_NAME"; do
-    if [[ -e "$existing" ]]; then
-        echo "already archived: $existing"
-        echo "Raise CURRENT_PROJECT_VERSION in project.yml. If that build was never uploaded, you can move the archive to the Trash instead."
-        exit 1
-    fi
+    [[ -e "$existing" ]] && EXISTING="$existing"
 done
 
-: "${TEAM_ID:?Set TEAM_ID to your Apple Developer Team ID, or pass --local}"
+: "${TEAM_ID:?Set TEAM_ID (in ~/.config/floatdraft/release.env or the environment) to your Apple Developer Team ID, or pass --local}"
 [[ "$TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "TEAM_ID must be a 10-character uppercase alphanumeric Apple Developer Team ID"; exit 1; }
-SIGNING=(CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_IDENTITY="Apple Development")
 
-ARCHIVE="$ARCHIVES_ROOT/$(date +%F)/$ARCHIVE_NAME"
+if [[ "$MODE" == "--upload-existing" ]]; then
+    [[ -n "$EXISTING" ]] || { echo "no archive named \"$ARCHIVE_NAME\" in $ARCHIVES_ROOT"; exit 1; }
+    ARCHIVE="$EXISTING"
+    verify_archive "$ARCHIVE"
+else
+    if [[ -n "$EXISTING" ]]; then
+        echo "already archived: $EXISTING"
+        echo "If its upload failed, run scripts/archive.sh --upload-existing. Otherwise raise the build number with"
+        echo "scripts/bump-version.sh --build (if that build was never uploaded, you can move the archive to the Trash instead)."
+        exit 1
+    fi
+    SIGNING=(CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_IDENTITY="Apple Development")
+    ARCHIVE="$ARCHIVES_ROOT/$(date +%F)/$ARCHIVE_NAME"
+    xcodegen generate --quiet
+    xcodebuild -project FloatDraft.xcodeproj -scheme FloatDraft -configuration Release \
+        -archivePath "$ARCHIVE" -allowProvisioningUpdates "${SIGNING[@]}" archive >build/logs/archive.log 2>&1 \
+        || { grep -E 'error:' build/logs/archive.log | sort -u; echo "archive failed (see build/logs/archive.log)"; exit 1; }
+    verify_archive "$ARCHIVE"
+    echo "Archive: $ARCHIVE"
+fi
+
+DESTINATION="export"
+[[ "$MODE" == --upload* ]] && DESTINATION="upload"
 EXPORT="build/export"
-xcodegen generate --quiet
 rm -rf "$EXPORT"
-
-xcodebuild -project FloatDraft.xcodeproj -scheme FloatDraft -configuration Release \
-    -archivePath "$ARCHIVE" -allowProvisioningUpdates "${SIGNING[@]}" archive >build/logs/archive.log 2>&1 \
-    || { grep -E 'error:' build/logs/archive.log | sort -u; echo "archive failed (see build/logs/archive.log)"; exit 1; }
-verify_archive "$ARCHIVE"
 
 OPTIONS="build/ExportOptions.plist"
 cat >"$OPTIONS" <<PLIST
@@ -92,20 +115,26 @@ cat >"$OPTIONS" <<PLIST
 	<key>method</key>
 	<string>app-store-connect</string>
 	<key>destination</key>
-	<string>export</string>
+	<string>${DESTINATION}</string>
 	<key>teamID</key>
 	<string>${TEAM_ID}</string>
 	<key>signingStyle</key>
 	<string>automatic</string>
 	<key>uploadSymbols</key>
 	<true/>
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
 </dict>
 </plist>
 PLIST
 
+[[ "$DESTINATION" == "upload" ]] && echo "Uploading $VERSION ($BUILD) to App Store Connect…"
 xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$EXPORT" -exportOptionsPlist "$OPTIONS" \
     -allowProvisioningUpdates >build/logs/export.log 2>&1 \
-    || { grep -E 'error' build/logs/export.log | sort -u; echo "export failed (see build/logs/export.log)"; exit 1; }
-ls "$EXPORT"
-echo "Archive: $ARCHIVE"
-echo "Upload $EXPORT/*.pkg with Transporter or Xcode Organizer."
+    || { grep -E 'error' build/logs/export.log | sort -u; echo "$DESTINATION failed (see build/logs/export.log)"; exit 1; }
+if [[ "$DESTINATION" == "upload" ]]; then
+    echo "Uploaded $VERSION ($BUILD). App Store Connect processes it for a few minutes and emails you when it is ready."
+else
+    ls "$EXPORT"
+    echo "Upload $EXPORT/*.pkg with Transporter or Xcode Organizer."
+fi

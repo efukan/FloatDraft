@@ -17,6 +17,7 @@ scripts/verify.sh --quick  # 開発中の高速確認: プロジェクト生成�
 | Release 版の中身 | アイコン、`ja.lproj`、App Intents のメタデータがあること。リソース束に署名が残っていないこと。Debug 用フックが含まれないこと |
 | 翻訳 | String Catalog とコードの文字列が一致し、すべてに日本語訳があること。App Shortcut のフレーズも同様 |
 | ツールチップ | パネルのビューで `.help` を使っていないこと |
+| リリース用スクリプト | `scripts/*.sh` の構文、`scripts/asc.swift` のコンパイル、`docs/APP_STORE.md` を `asc.swift` が読める形であること（オフライン。TODO の残りは `scripts/release.sh` が止める） |
 
 ### ユニットテストの方針
 UI に依存しないロジックは純粋関数として切り出してテストする。`TestSupport` の `TestEnvironment` で UserDefaults とクリップボードを隔離する（実ユーザーのクリップボードに触れない）。
