@@ -68,7 +68,8 @@ if [[ $AFTER_UPLOAD -eq 0 ]]; then
 
     step "Archive and upload"
     scripts/archive.sh --upload \
-        || fail "if the archive was made but the upload failed: scripts/archive.sh --upload-existing, then scripts/release.sh --after-upload"
+        || fail "if the archive was made but the upload failed: scripts/archive.sh --upload-existing, then scripts/release.sh --after-upload
+    (if App Store Connect then says the bundle version must be higher, run scripts/bump-version.sh --build, commit and start over)"
     pass "uploaded $VERSION ($BUILD)"
 fi
 

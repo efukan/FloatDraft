@@ -221,6 +221,9 @@ step "Release tooling"
 for script in scripts/*.sh scripts/lib/*.sh; do
     bash -n "$script" || fail "$script has a syntax error"
 done
+for script in scripts/*.sh; do
+    [[ -x "$script" ]] || fail "$script is not executable (chmod +x)"
+done
 swiftc -typecheck scripts/asc.swift >"$LOGS/asc-typecheck.log" 2>&1 || { cat "$LOGS/asc-typecheck.log"; fail "scripts/asc.swift does not compile"; }
 swift scripts/asc.swift check >"$LOGS/asc-check.log" 2>&1 \
     || grep -q 'still contains TODO' "$LOGS/asc-check.log" \

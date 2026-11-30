@@ -30,6 +30,7 @@ App Store Connect に入力する内容は [APP_STORE.md](APP_STORE.md) にあ�
 
 途中で止まったとき:
 - **Archive はできたがアップロードに失敗した**: `scripts/archive.sh --upload-existing` で再アップロードし、`scripts/release.sh --after-upload` で続きを行う
+- **再アップロードが「bundle version must be higher」で拒否された**: 失敗したはずの送信が Apple 側では受け付けられていて、そのビルド番号はもう使えない（1.1.0 のビルド 4 で起きた）。`scripts/bump-version.sh --build` でビルド番号を上げてコミットし、`scripts/release.sh` をやり直す。使わなかったビルドのアーカイブは配布していないので、ゴミ箱に入れてよい
 - **ビルドの処理を待ちきれなかった**（90 分で打ち切る。`ASC_WAIT_MINUTES` で変えられる）: あとで `swift scripts/asc.swift prepare` を実行し直す
 - **状態を見る**: `swift scripts/asc.swift status`（バージョンの状態と最近のビルド）
 
